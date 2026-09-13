@@ -12,8 +12,8 @@ field_name: field_leaflet_tools
 entity_type: node
 bundle: leaflet_map_editor
 label: 'Outils de la carte (surcharge)'
-description: 'Outils activés sur cette carte — décochez pour désactiver une option. « Défaut » suit le content type, « Aucun outil » charge le socle seul. Valeurs initiales recopiées depuis le content type.'
-required: true
+description: 'Outils activés sur cette carte — décochez pour désactiver une option. « Défaut » ou vide suit le content type, « Aucun outil » charge le socle seul. Valeurs initiales recopiées depuis le content type.'
+required: false
 translatable: false
 default_value: {  }
 default_value_callback: ''

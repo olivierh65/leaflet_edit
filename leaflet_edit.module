@@ -218,21 +218,21 @@ function leaflet_edit_form_node_form_alter(array &$form, FormStateInterface $for
     $form['geofile_import'] = [
       '#type' => 'details',
       '#tree' => TRUE,
-      '#title' => t('Importer des traces (GeoJSON)'),
+      '#title' => t('Importer des traces (GeoJSON / GeoPackage)'),
       '#description' => t('Sélectionnez un fichier puis cliquez « Importer et rattacher » (téléversement automatique). Les traces sont créées aussitôt et cochées ci-dessous dans « Geofile traces ». Sauvez la carte pour conserver le rattachement. Au-delà de @n traces, utilisez le formulaire d’import dédié.', ['@n' => \Drupal\geofile_field\Service\GeofileImporter::SYNC_IMPORT_MAX]),
       '#open' => $node->isNew(),
       '#weight' => 122,
     ];
     $form['geofile_import']['file'] = [
       '#type' => 'managed_file',
-      '#title' => t('Fichier GeoJSON'),
-      '#description' => t('FeatureCollection (.geojson), 50 Mo maximum.'),
+      '#title' => t('Fichier GeoJSON / GeoPackage'),
+      '#description' => t('FeatureCollection (.geojson) ou GeoPackage vecteur (.gpkg), 50 Mo maximum.'),
       '#upload_location' => 'public://geofile/',
       '#upload_validators' => [
-        'file_validate_extensions' => ['geojson'],
+        'file_validate_extensions' => ['geojson gpkg'],
         'file_validate_size' => [50 * 1024 * 1024],
       ],
-      '#accept' => '.geojson',
+      '#accept' => '.geojson,.gpkg',
     ];
     $form['geofile_import']['kind'] = [
       '#type' => 'radios',
@@ -434,7 +434,7 @@ function leaflet_edit_import_traces_submit(array &$form, FormStateInterface $for
     // upload error, so explain it here.
     $bag = \Drupal::request()->files->get('files', []);
     if (empty($bag['geofile_import_file'])) {
-      $messenger->addWarning(t('Sélectionnez un fichier GeoJSON à importer.'));
+      $messenger->addWarning(t('Sélectionnez un fichier GeoJSON ou GeoPackage à importer.'));
     }
     $form_state->setRebuild();
     return;
@@ -498,7 +498,7 @@ function leaflet_edit_import_traces_submit(array &$form, FormStateInterface $for
  * definition from hook_leaflet_map_info() (key => label) so the node-level
  * override always offers the current basemaps, including
  * leaflet_more_maps custom maps (e.g. "~Cartes Topo"). The field is
- * required: there is no empty choice, "Default" follows the display.
+ * optional: empty or "Default" follows the display.
  *
  * @param \Drupal\Core\Field\FieldStorageDefinitionInterface $definition
  *   The field storage definition.

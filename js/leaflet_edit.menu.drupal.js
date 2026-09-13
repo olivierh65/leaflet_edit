@@ -1662,7 +1662,21 @@ function saveEntity(e) {
     return;
   }
   var fd = new FormData();
-  fd.append("geojson", JSON.stringify(e.relatedTarget.toGeoJSON()));
+  // Couche groupée (parties sœurs) : réassemble toute la trace, sinon
+  // la sauvegarde n'enverrait qu'une partie et perdrait les autres.
+  var saveGeojson = null;
+  try {
+    saveGeojson = (typeof leafletEditTraceGeoJSON === "function")
+      ? leafletEditTraceGeoJSON(e.relatedTarget)
+      : e.relatedTarget.toGeoJSON();
+  } catch (errGj) {
+    saveGeojson = null;
+  }
+  if (!saveGeojson) {
+    leafletEditNotify("error", "Save", "Géométrie illisible (rechargez la carte).");
+    return;
+  }
+  fd.append("geojson", JSON.stringify(saveGeojson));
   // Style PROPRE persisté avec la géométrie : jamais le style d'état
   // "sélectionné" (violet) / "modifié" (orange). Si la trace est
   // sélectionnée au moment du save, on envoie son style d'origine.

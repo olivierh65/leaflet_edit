@@ -49,10 +49,11 @@ class LeafletEditFormatter extends LeafletDefaultFormatter {
   /**
    * Explicit "follow the content type" value for the per-node fields.
    *
-   * Replaces the old implicit "empty = inherit": every field is required
-   * and always holds an explicit value, so disabling an inherited option
-   * is always expressible. Empty values on pre-existing nodes still
-   * inherit dynamically (backward compatibility).
+   * Replaces the old implicit "empty = inherit": every field offers an
+   * explicit "_default" ("Défaut") choice that follows the content type,
+   * so disabling an inherited option is always expressible. Empty values
+   * on pre-existing nodes still inherit dynamically (backward
+   * compatibility); the fields stay optional so those nodes keep saving.
    */
   public const INHERIT = '_default';
 
@@ -680,6 +681,15 @@ class LeafletEditFormatter extends LeafletDefaultFormatter {
     // la géométrie arrive via les endpoints bbox).
     $build['#attached']['drupalSettings'][$build['#map_id']]['leaflet_edit']['trace_ids'] = $traceMeta;
     $build['#attached']['drupalSettings'][$build['#map_id']]['leaflet_edit']['nid'] = $entityId;
+    // Preview (bouton "Prévisualiser" du formulaire) : l'entité rendue
+    // porte les valeurs NON sauvegardées ($entity->in_preview), donc
+    // trace_ids ci-dessus reflète la sélection courante du formulaire
+    // alors que les endpoints liraient les références sauvées du node.
+    // Le JS ajoute alors ?tids=… explicites (voir TraceController) :
+    // la carte montre l'état du formulaire sans sauver le node.
+    // (empty() : sûr même quand la propriété dynamique est absente.)
+    $isPreview = !empty($entity->in_preview) || !empty($items->getEntity()->in_preview);
+    $build['#attached']['drupalSettings'][$build['#map_id']]['leaflet_edit']['preview'] = $isPreview;
     // Resolved basemap, for debugging and for JS (panel "Cartes" label).
     $build['#attached']['drupalSettings'][$build['#map_id']]['leaflet_edit']['basemap'] = $basemap;
     // Expose POST endpoints to the map JS. Chaque URL embarque son token
@@ -715,6 +725,10 @@ class LeafletEditFormatter extends LeafletDefaultFormatter {
       'tags' => array_unique($cacheTags),
       'contexts' => ['user.permissions', 'languages', 'session'],
     ];
+    if ($isPreview) {
+      // Jamais de rendu caché en preview : il reflète le formulaire.
+      $build['#cache']['max-age'] = 0;
+    }
 
     return [$build];
   }

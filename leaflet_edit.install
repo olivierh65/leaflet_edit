@@ -322,6 +322,49 @@ function leaflet_edit_update_10009(): string {
 }
 
 /**
+ * Makes the per-node override fields optional again (empty = inherit).
+ *
+ * Update 10008 marked the override fields required with an explicit
+ * "_default" choice. Pre-existing nodes with empty values (historic
+ * dynamic inheritance) then fail validation on edit with "field is
+ * required" (field_leaflet_tools, field_leaflet_geoman_pos,
+ * field_leaflet_locate_pos, field_leaflet_basemap). New nodes already
+ * start with an explicit snapshot via leaflet_edit_node_create(), and the
+ * renderer still treats both empty and "_default" as "follow the content
+ * type", so required brings no value and only breaks backward
+ * compatibility. Idempotent.
+ */
+function leaflet_edit_update_10010(): string {
+  $fields = [
+    'field_leaflet_basemap' => "Fond de carte de cette carte. « Défaut » ou vide suit le réglage du content type. Valeur initiale recopiée depuis le content type (bouton « Restore defaults » pour réappliquer).",
+    'field_leaflet_tools' => "Outils activés sur cette carte — décochez pour désactiver une option. « Défaut » ou vide suit le content type, « Aucun outil » charge le socle seul. Valeurs initiales recopiées depuis le content type.",
+    'field_leaflet_geoman_pos' => "Position du contrôle Geoman sur cette carte. « Défaut » ou vide suit le content type. Valeur initiale recopiée depuis le content type.",
+    'field_leaflet_locate_pos' => "Position du contrôle LocateControl sur cette carte. « Défaut » ou vide suit le content type. Valeur initiale recopiée depuis le content type.",
+  ];
+  $patched = 0;
+  foreach ($fields as $field_name => $description) {
+    $field = FieldConfig::loadByName('node', 'leaflet_map_editor', $field_name);
+    if (!$field) {
+      continue;
+    }
+    $changed = FALSE;
+    if ($field->isRequired()) {
+      $field->setRequired(FALSE);
+      $changed = TRUE;
+    }
+    if ($field->getDescription() !== $description) {
+      $field->setDescription($description);
+      $changed = TRUE;
+    }
+    if ($changed) {
+      $field->save();
+      $patched++;
+    }
+  }
+  return (string) t('Per-node override fields made optional on @n field(s); empty now inherits from the content type.', ['@n' => $patched]);
+}
+
+/**
  * Ensures the per-node basemap override field exists and is wired.
  *
  * Creates the field storage (list_string with dynamic allowed values from
@@ -361,8 +404,8 @@ function _leaflet_edit_ensure_basemap_field(): void {
       'entity_type' => 'node',
       'bundle' => $bundle,
       'label' => 'Fond de carte (surcharge par carte)',
-      'description' => "Fond de carte de cette carte. « Défaut » suit le réglage du content type. Valeur initiale recopiée depuis le content type (bouton « Restore defaults » pour réappliquer).",
-      'required' => TRUE,
+      'description' => "Fond de carte de cette carte. « Défaut » ou vide suit le réglage du content type. Valeur initiale recopiée depuis le content type (bouton « Restore defaults » pour réappliquer).",
+      'required' => FALSE,
       'translatable' => FALSE,
       'settings' => [],
       'field_type' => 'list_string',

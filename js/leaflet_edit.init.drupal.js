@@ -863,7 +863,43 @@
 
       function bboxUrl(base, bounds, page) {
         var b = bounds.getWest() + "," + bounds.getSouth() + "," + bounds.getEast() + "," + bounds.getNorth();
-        return base + "?bbox=" + b + "&page=" + (page || 0);
+        return base + "?bbox=" + b + "&page=" + (page || 0) + previewTidsParam();
+      }
+
+      /**
+       * Paramètre ?tids=… en mode preview (bouton "Prévisualiser").
+       *
+       * La preview rend l'entité NON sauvée : drupalSettings.trace_ids
+       * reflète la sélection du formulaire, à imposer aux endpoints
+       * (sinon ils serviraient les références sauvées du node). Vide
+       * explicite quand rien n'est coché ; absent hors preview (les
+       * références sauvées font foi) ou au-delà de 1000 ids (URL trop
+       * longue : repli références sauvées).
+       */
+      function previewTidsParam() {
+        try {
+          var cfg = (drupalSettings[mapid] && drupalSettings[mapid].leaflet_edit) || {};
+          if (!cfg.preview) {
+            return "";
+          }
+          var ids = cfg.trace_ids || [];
+          if (!Array.isArray(ids) || ids.length === 0) {
+            return "&tids=";
+          }
+          if (ids.length > 1000) {
+            return "";
+          }
+          var clean = [];
+          for (var i = 0; i < ids.length; i++) {
+            var tid = parseInt(ids[i], 10);
+            if (tid > 0) {
+              clean.push(tid);
+            }
+          }
+          return clean.length ? "&tids=" + clean.join(",") : "&tids=";
+        } catch (ePreview) {
+          return "";
+        }
       }
 
       function applyFeatureStyle(layer, feature, isBackground) {
@@ -907,12 +943,65 @@
       }
 
       /**
+       * Données par partie d'une trace de couche groupée (import
+       * "couches éditables" : 1 table = 1 trace Multi*).
+       *
+       * Les labels/styles/attributs par partie vivent dans les tableaux
+       * parallèles (_part_labels, _part_palette/_part_styles, _part_attrs,
+       * alignés sur l'ordre des parties). Retourne null si non applicable :
+       * le rendu retombe sur le label/style de la trace entière.
+       */
+      function groupedPartInfo(feat) {
+        try {
+          var props = (feat && feat.properties) || {};
+          var labels = props._part_labels;
+          if (!Array.isArray(labels) || labels.length === 0) {
+            return null;
+          }
+          var palette = Array.isArray(props._part_palette) ? props._part_palette : null;
+          var styleIdx = Array.isArray(props._part_styles) ? props._part_styles : null;
+          var attrs = Array.isArray(props._part_attrs) && props._part_attrs.length === labels.length ? props._part_attrs : null;
+          return { labels: labels, palette: palette, styleIdx: styleIdx, attrs: attrs };
+        } catch (err) {
+          return null;
+        }
+      }
+
+      /**
+       * Style Leaflet d'une partie (palette par valeur d'attribut).
+       *
+       * @return style object ou null (garder le style de la trace).
+       */
+      function groupedPartStyle(partInfo, i) {
+        try {
+          if (!partInfo || !partInfo.palette || !partInfo.styleIdx) {
+            return null;
+          }
+          var idx = partInfo.styleIdx[i];
+          var ps = (idx !== undefined && idx !== null) ? partInfo.palette[idx] : null;
+          if (!ps || typeof ps !== "object") {
+            return null;
+          }
+          var st = {};
+          ["color", "weight", "opacity", "dashArray", "dashOffset", "lineCap", "lineJoin", "fill", "fillColor", "fillOpacity"].forEach(function (k) {
+            if (ps[k] !== undefined) {
+              st[k] = ps[k];
+            }
+          });
+          return st;
+        } catch (err) {
+          return null;
+        }
+      }
+
+      /**
        * Descripteurs par partie d'un fond fusionné (données pures, sans L).
        *
-       * Chaque ligne du MultiLineString reçoit son label et son style issus
-       * des tableaux parallèles (_part_labels, _part_palette/_part_styles,
-       * alignés sur l'ordre des parties). Retourne null si non découpable
-       * (pas de labels, longueurs incohérentes…) : repli couche unique.
+       * Chaque ligne du MultiLineString reçoit son label, ses attributs
+       * d'origine et son style issus des tableaux parallèles (_part_labels,
+       * _part_attrs, _part_palette/_part_styles, alignés sur l'ordre des
+       * parties). Retourne null si non découpable (pas de labels,
+       * longueurs incohérentes…) : repli couche unique.
        */
       function backgroundPartDescriptors(feat, tid) {
         try {
@@ -924,6 +1013,7 @@
               geom.coordinates.length !== labels.length) {
             return null;
           }
+          var partAttrs = Array.isArray(props._part_attrs) && props._part_attrs.length === labels.length ? props._part_attrs : null;
           var base = (feat && feat.style) || {};
           if (typeof base === "string") {
             try { base = JSON.parse(base); } catch (e) { base = {}; }
@@ -967,7 +1057,8 @@
             } else {
               title = String(title);
             }
-            out.push({ latlngs: latlngs, style: st, title: title });
+            var attrs = (partAttrs && partAttrs[i] && typeof partAttrs[i] === "object") ? partAttrs[i] : {};
+            out.push({ latlngs: latlngs, style: st, title: title, attrs: attrs });
           }
           return out.length ? out : null;
         } catch (err) {
@@ -1056,7 +1147,7 @@
         descs.forEach(function (d, i) {
           try {
             var pl = L.polyline(d.latlngs, Object.assign({ renderer: BACKGROUND_RENDERER }, d.style));
-            pl.bindPopup(backgroundPopupHtml(d.title, {}));
+            pl.bindPopup(backgroundPopupHtml(d.title, d.attrs || {}));
             pl.defaultOptions = pl.defaultOptions || {};
             pl.defaultOptions.leafletEdit = {
               nid: mapid,
@@ -1316,7 +1407,57 @@
                   },
                 },
               });
-              sub.eachLayer(function (value) {
+              // Trace de couche groupée (1 table = 1 trace Multi*) : les
+              // sous-couches suivent l'ordre des parties quand leurs
+              // nombres correspondent. Note : L.geoJSON regroupe un
+              // MultiPoint en UN FeatureGroup (eachLayer ne voit qu'une
+              // entrée) : on aplati d'un niveau pour retrouver 1 marker
+              // par point. Lignes/polygones d'un seul tenant : index
+              // unique -> label de la couche.
+              var partInfo = groupedPartInfo(feat);
+              var flatLayers = [];
+              try {
+                sub.eachLayer(function (l) {
+                  var kids = null;
+                  try {
+                    kids = (partInfo && l && typeof l.getLayers === "function") ? l.getLayers() : null;
+                  } catch (eKids) {
+                    kids = null;
+                  }
+                  if (kids && kids.length > 1) {
+                    for (var k = 0; k < kids.length; k++) {
+                      flatLayers.push(kids[k]);
+                    }
+                  }
+                  else {
+                    flatLayers.push(l);
+                  }
+                });
+              } catch (eFlat) {
+                flatLayers = [];
+              }
+              var subCount = flatLayers.length;
+              var useParts = !!(partInfo && !isBackground && subCount > 0 && partInfo.labels.length === subCount);
+              var partIdx = 0;
+              // Couche groupée découpée (ex. MultiPoint : 1 marker par
+              // point) : mémorise les parties pour la sauvegarde
+              // (réassemblage, voir leafletEditTraceGeoJSON) et une seule
+              // entrée panneau.
+              var partLayers = (useParts && subCount > 1) ? [] : null;
+              flatLayers.forEach(function (value) {
+                var subLabel = label;
+                var subStyle = null;
+                var subAttrs = null;
+                if (useParts) {
+                  var rawLabel = partInfo.labels[partIdx];
+                  if (rawLabel !== undefined && rawLabel !== null && String(rawLabel).trim() !== "") {
+                    subLabel = String(rawLabel);
+                  }
+                  subStyle = groupedPartStyle(partInfo, partIdx);
+                  if (partInfo.attrs && partInfo.attrs[partIdx] && typeof partInfo.attrs[partIdx] === "object") {
+                    subAttrs = partInfo.attrs[partIdx];
+                  }
+                }
                 // Contexte leafletEdit : trace id + révision servie.
                 // source_fid = lien direct trace -> fichier geojson pour le
                 // panneau "détail par fichier" (openFileDetail).
@@ -1324,20 +1465,54 @@
                 value.defaultOptions.leafletEdit = {
                   nid: mapid,
                   tid: tid,
+                  part: useParts ? partIdx : null,
                   revision_id: (feat.properties && feat.properties._revision_id) || null,
-                  description: label,
+                  description: subLabel,
+                  attrs: subAttrs,
                   filename: (feat.properties && (feat.properties._source || feat.properties.filename)) || "",
                   source_fid: sourceFid,
                   _selected: false,
                   _updated: false,
                 };
                 value.defaultOptions.style = feat.style || null;
-                value.feature = value.feature || feat;
+                if (useParts && subAttrs) {
+                  // Couche groupée : chaque partie retrouve ses attributs
+                  // d'origine dans feature.properties (copie par partie :
+                  // openFileDetail / Infos / popup lisent les clés non _*).
+                  // Les métas _* de la trace restent prioritaires.
+                  try {
+                    value.feature = {
+                      type: "Feature",
+                      geometry: (value.feature && value.feature.geometry) || (feat && feat.geometry) || null,
+                      properties: Object.assign({}, subAttrs, feat.properties || {}),
+                    };
+                    // Les attributs d'origine gagnent sur les métas en cas
+                    // de collision (Object.assign ci-dessus fait l'inverse) :
+                    // on ré-applique les clés non _* par-dessus.
+                    Object.keys(subAttrs).forEach(function (k) {
+                      if (k.charAt(0) !== "_") {
+                        try { value.feature.properties[k] = subAttrs[k]; } catch (eK) {}
+                      }
+                    });
+                  } catch (eFeat) {
+                    value.feature = value.feature || feat;
+                  }
+                }
+                else {
+                  value.feature = value.feature || feat;
+                }
                 // Indique le moteur au reste du JS métier (édition interdite
                 // sur Canvas/fonds).
                 value.defaultOptions.leafletEdit._editable = !isBackground;
                 value.defaultOptions.leafletEdit._renderer = isBackground ? "canvas" : "svg";
                 applyFeatureStyle(value, feat, isBackground);
+                if (!isBackground && subStyle) {
+                  // Couche groupée avec palette par valeur : style propre
+                  // à la partie, par-dessus le style de la trace.
+                  try {
+                    value.setStyle(subStyle);
+                  } catch (eStyle) {}
+                }
                 if (isBackground) {
                   // Fond non éditable (Canvas) : popup au clic avec label +
                   // attributs inclus (pas de tooltip permanent, pas
@@ -1348,8 +1523,10 @@
                 }
                 else {
                   // Trace éditable (SVG) : tooltip + branchement édition.
-                  if (label) {
-                    value.bindTooltip(label, { sticky: true });
+                  // Couche groupée : infobulle par partie (nom du point…),
+                  // repli label de la couche.
+                  if (subLabel) {
+                    value.bindTooltip(subLabel, { sticky: true });
                   }
                   processLoadedData(value);
                   indexTraceFile(tid, sourceFid, groupName);
@@ -1359,8 +1536,37 @@
                 // entités visibles.
                 var visibleByDefault = !isBackground || !panel || typeof panel.addOverlay !== "function";
                 extendInitialBounds(value, visibleByDefault);
-                registerTraceLayer(value, tid, label, groupName, isBackground);
+                if (partLayers) {
+                  partLayers.push(value);
+                }
+                if (partLayers && partIdx > 0) {
+                  // Parties suivantes d'une couche groupée : elles
+                  // rejoignent la carte sans dupliquer l'entrée panneau
+                  // (enregistrée une fois, à la première partie).
+                  try {
+                    if (!map.lMap.hasLayer(value)) {
+                      value.addTo(map.lMap);
+                    }
+                  } catch (eAdd) {}
+                }
+                else {
+                  registerTraceLayer(value, tid, label, groupName, isBackground);
+                }
+                partIdx++;
               });
+              if (partLayers && partLayers.length > 1) {
+                // Référence partagée : chaque partie connaît ses sœurs
+                // pour le réassemblage à la sauvegarde.
+                try {
+                  map.leafletEditTraceParts = map.leafletEditTraceParts || {};
+                  map.leafletEditTraceParts[tid] = partLayers;
+                  partLayers.forEach(function (pl) {
+                    pl.defaultOptions = pl.defaultOptions || {};
+                    pl.defaultOptions.leafletEdit = pl.defaultOptions.leafletEdit || {};
+                    pl.defaultOptions.leafletEdit.parts = partLayers;
+                  });
+                } catch (eParts) {}
+              }
             });
             // Compteur d'éléments chargés pour la pastille (initial seul).
             if (isInitial) {
@@ -1419,7 +1625,7 @@
       // aucune trace, le filtre bbox renvoie vide -> pas de fitBounds ->
       // menu vide -> l'utilisateur ne trouve jamais ses traces.
       function initialUrl(base, page) {
-        return base + "?page=" + (page || 0);
+        return base + "?page=" + (page || 0) + previewTidsParam();
       }
 
       function loadInitial() {

@@ -108,6 +108,85 @@ function hideGeomanToolbar() {
   }
 }
 
+/**
+ * GeoJSON complet d'une trace à partir d'une de ses couches.
+ *
+ * Les traces de couches groupées (1 table = 1 trace Multi*) sont
+ * découpées en une sous-couche Leaflet par partie (ex. 1 marker par
+ * point) : sauvegarder le toGeoJSON d'une seule partie écraserait toute
+ * la trace. Quand la couche porte des sœurs (defaultOptions.leafletEdit
+ * .parts, posé au chargement), leurs géométries sont réassemblées dans
+ * l'ordre des parties (MultiPoint / MultiLineString / MultiPolygon,
+ * GeometryCollection si mixte). Sinon, repli toGeoJSON() direct.
+ */
+function leafletEditTraceGeoJSON(layer) {
+  function single() {
+    try {
+      return layer.toGeoJSON();
+    } catch (err) {
+      return null;
+    }
+  }
+  try {
+    var le = (layer && layer.defaultOptions && layer.defaultOptions.leafletEdit) || {};
+    var parts = le.parts || null;
+    if (!Array.isArray(parts) || parts.length < 2) {
+      return single();
+    }
+    var geoms = [];
+    for (var i = 0; i < parts.length; i++) {
+      var g = null;
+      try {
+        var fj = parts[i] && typeof parts[i].toGeoJSON === "function" ? parts[i].toGeoJSON() : null;
+        g = fj && fj.geometry ? fj.geometry : null;
+      } catch (errPart) {
+        g = null;
+      }
+      if (!g || !g.type || g.coordinates === undefined) {
+        return single();
+      }
+      geoms.push(g);
+    }
+    var kinds = {};
+    geoms.forEach(function (g) {
+      kinds[g.type] = true;
+    });
+    var geometry = null;
+    if (kinds.Point && Object.keys(kinds).length === 1) {
+      geometry = { type: "MultiPoint", coordinates: geoms.map(function (g) { return g.coordinates; }) };
+    }
+    else if (kinds.LineString && Object.keys(kinds).length === 1) {
+      geometry = { type: "MultiLineString", coordinates: geoms.map(function (g) { return g.coordinates; }) };
+    }
+    else if (kinds.Polygon && Object.keys(kinds).length === 1) {
+      geometry = { type: "MultiPolygon", coordinates: geoms.map(function (g) { return g.coordinates; }) };
+    }
+    else {
+      geometry = { type: "GeometryCollection", geometries: geoms };
+    }
+    var base = null;
+    try {
+      base = layer.toGeoJSON();
+    } catch (errBase) {
+      base = null;
+    }
+    var out = { type: "Feature", geometry: geometry, properties: {} };
+    if (base && base.type === "Feature") {
+      out.properties = base.properties || {};
+    }
+    else if (layer.feature && layer.feature.type === "Feature") {
+      out.properties = layer.feature.properties || {};
+    }
+    return out;
+  } catch (err) {
+    try {
+      return layer.toGeoJSON();
+    } catch (err2) {
+      return null;
+    }
+  }
+}
+
 function processLoadedData(layer) {
   // Contextmenu (clic droit) : desktop uniquement, et seulement si
   // l'outil leaflet-contextmenu est chargé. Sur mobile, le tap
