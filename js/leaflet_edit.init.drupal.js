@@ -1058,6 +1058,21 @@
               title = String(title);
             }
             var attrs = (partAttrs && partAttrs[i] && typeof partAttrs[i] === "object") ? partAttrs[i] : {};
+            // Surcharge de labels par trace (cette carte) : par ligne.
+            try {
+              var ovB = (typeof labelOverrideFor === "function") ? labelOverrideFor(tid) : null;
+              if (ovB) {
+                if (ovB.mode === "literal" && ovB.literal && String(ovB.literal).trim() !== "") {
+                  title = String(ovB.literal);
+                }
+                else if (ovB.mode === "attrs") {
+                  var rebuiltB = buildAttrsLabelText(attrs, ovB.attrs, ovB.sep);
+                  if (rebuiltB !== "") {
+                    title = rebuiltB;
+                  }
+                }
+              }
+            } catch (eOvB) {}
             out.push({ latlngs: latlngs, style: st, title: title, attrs: attrs });
           }
           return out.length ? out : null;
@@ -1114,10 +1129,77 @@
       }
 
       function traceLabel(feat, tid) {
-        if (feat.properties && (feat.properties._label || feat.properties.name)) {
-          return feat.properties._label || feat.properties.name;
+        var fallback = (feat.properties && (feat.properties._label || feat.properties.name))
+          ? (feat.properties._label || feat.properties.name)
+          : "Trace " + tid;
+        // Surcharge de labels par trace (formulaire node, cette carte) :
+        // texte libre prioritaire, sinon reconstruction depuis les
+        // attributs (traces simples uniquement ici : les parties des
+        // couches groupées sont traitées une par une plus bas).
+        try {
+          var ov = labelOverrideFor(tid);
+          if (ov) {
+            if (ov.mode === "literal" && ov.literal && String(ov.literal).trim() !== "") {
+              return String(ov.literal);
+            }
+            if (ov.mode === "attrs" && !(feat.properties && Array.isArray(feat.properties._part_labels))) {
+              var rebuilt = buildAttrsLabelText(feat.properties || {}, ov.attrs, ov.sep);
+              if (rebuilt !== "") {
+                return rebuilt;
+              }
+            }
+          }
+        } catch (e) {}
+        return fallback;
+      }
+
+      /**
+       * Surcharge de labels par trace (champ field_leaflet_settings,
+       * section "labels", exposée via drupalSettings.leaflet_edit).
+       * Absent = héritage du label d'import.
+       */
+      function labelOverrideFor(tid) {
+        try {
+          var le = drupalSettings[mapid] && drupalSettings[mapid].leaflet_edit;
+          var all = le && le.labels;
+          if (!all || typeof all !== "object") {
+            return null;
+          }
+          var ov = all[tid] || all[String(tid)];
+          if (!ov || typeof ov !== "object" || !ov.mode || ov.mode === "inherit") {
+            return null;
+          }
+          return ov;
+        } catch (e) {
+          return null;
         }
-        return "Trace " + tid;
+      }
+
+      /**
+       * Concatène les attributs demandés (vides ignorés).
+       *
+       * @return chaîne (éventuellement vide = repli sur le label courant).
+       */
+      function buildAttrsLabelText(source, attrs, sep) {
+        try {
+          if (!Array.isArray(attrs) || !attrs.length) {
+            return "";
+          }
+          var parts = [];
+          for (var k = 0; k < attrs.length; k++) {
+            var v = source ? source[attrs[k]] : undefined;
+            if (v === undefined || v === null) {
+              continue;
+            }
+            var t = String(v).trim();
+            if (t !== "") {
+              parts.push(t);
+            }
+          }
+          return parts.join(typeof sep === "string" ? sep : " ");
+        } catch (e) {
+          return "";
+        }
       }
 
       // Index fichier -> tids (registre pour le panneau détail par fichier).
@@ -1238,6 +1320,66 @@
         // Le hook postPanelUpdate (_update) synchronise la case (cochée,
         // couche sur la carte) et referme le groupe fichier, sauf ceux
         // ouverts explicitement par l'utilisateur.
+      }
+
+      // Couches groupées (ex. MultiPoint : 1 marker par point) : seule la
+      // première partie (pilote, part 0) est enregistrée au panneau, les
+      // suivantes rejoignent directement la carte (pas d'explosion du
+      // menu). Sans synchronisation, décocher l'entrée ne masque que le
+      // premier point — les autres restent toujours visibles. On réaligne
+      // donc les sœurs sur l'état du pilote.
+      function syncGroupedPartsVisibility(tid) {
+        try {
+          var parts = (map.leafletEditTraceParts || {})[tid];
+          if (!parts || parts.length < 2) {
+            return;
+          }
+          var pilot = parts[0];
+          var pilotOnMap = false;
+          try {
+            pilotOnMap = map.lMap.hasLayer(pilot);
+          } catch (ePilot) {}
+          for (var k = 1; k < parts.length; k++) {
+            (function (part) {
+              try {
+                var onMap = map.lMap.hasLayer(part);
+                if (pilotOnMap && !onMap) {
+                  part.addTo(map.lMap);
+                }
+                else if (!pilotOnMap && onMap) {
+                  map.lMap.removeLayer(part);
+                }
+              } catch (ePart) {}
+            })(parts[k]);
+          }
+        } catch (eSync) {}
+      }
+
+      // Rejoue la synchro quand le panneau (dé)active le pilote : un seul
+      // écouteur par carte (garde _groupedPartsSyncBound). Les événements
+      // émis par la synchro elle-même portent sur les sœurs (jamais le
+      // pilote) : pas de boucle.
+      function bindGroupedPartsSyncOnce() {
+        try {
+          if (map._groupedPartsSyncBound || !map.lMap) {
+            return;
+          }
+          map._groupedPartsSyncBound = true;
+          map.lMap.on("layeradd layerremove", function (e) {
+            try {
+              var lyr = e && e.layer;
+              var le = lyr && lyr.defaultOptions && lyr.defaultOptions.leafletEdit;
+              if (!le || le.part !== 0 || !le.tid) {
+                return;
+              }
+              var parts = (map.leafletEditTraceParts || {})[le.tid];
+              if (!parts || parts.length < 2 || parts[0] !== lyr) {
+                return;
+              }
+              syncGroupedPartsVisibility(le.tid);
+            } catch (errEv) {}
+          });
+        } catch (errBind) {}
       }
 
       // Remonte le groupe "Fonds" en tête des overlays, juste après le
@@ -1457,6 +1599,22 @@
                   if (partInfo.attrs && partInfo.attrs[partIdx] && typeof partInfo.attrs[partIdx] === "object") {
                     subAttrs = partInfo.attrs[partIdx];
                   }
+                  // Surcharge de labels par trace (cette carte) : par
+                  // partie pour les couches groupées.
+                  try {
+                    var ovP = labelOverrideFor(tid);
+                    if (ovP) {
+                      if (ovP.mode === "literal" && ovP.literal && String(ovP.literal).trim() !== "") {
+                        subLabel = String(ovP.literal);
+                      }
+                      else if (ovP.mode === "attrs") {
+                        var rebuiltP = buildAttrsLabelText(subAttrs || {}, ovP.attrs, ovP.sep);
+                        if (rebuiltP !== "") {
+                          subLabel = rebuiltP;
+                        }
+                      }
+                    }
+                  } catch (eOv) {}
                 }
                 // Contexte leafletEdit : trace id + révision servie.
                 // source_fid = lien direct trace -> fichier geojson pour le
@@ -1566,6 +1724,11 @@
                     pl.defaultOptions.leafletEdit.parts = partLayers;
                   });
                 } catch (eParts) {}
+                // La case du panneau ne pilote que la partie 0 : on
+                // synchronise les sœurs dès maintenant, puis à chaque
+                // (dés)activation via l'écouteur carte (une seule fois).
+                syncGroupedPartsVisibility(tid);
+                bindGroupedPartsSyncOnce();
               }
             });
             // Compteur d'éléments chargés pour la pastille (initial seul).

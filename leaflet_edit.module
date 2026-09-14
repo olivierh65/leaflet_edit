@@ -482,8 +482,10 @@ function leaflet_edit_import_traces_submit(array &$form, FormStateInterface $for
   }
   $already[] = $fid;
   $form_state->set('leaflet_edit_imported_fids', $already);
-  // Display the newly attached traces as checked at once.
-  _leaflet_edit_refresh_widgets($form_state, ['field_geofile_traces']);
+  // Display the newly attached traces as checked at once, and refresh
+  // the per-map settings (its "Labels par trace" section lists the
+  // attached traces).
+  _leaflet_edit_refresh_widgets($form_state, ['field_geofile_traces', LeafletEditFormatter::SETTINGS_FIELD]);
   $form_state->setRebuild();
   $messenger->addStatus(t('@n trace(s) importée(s) et rattachée(s) à la carte (@s ignorée(s) sans géométrie). Sauvez la carte pour conserver le rattachement.', [
     '@n' => $added,

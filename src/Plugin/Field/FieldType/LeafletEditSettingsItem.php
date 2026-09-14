@@ -14,10 +14,11 @@ use Drupal\Core\TypedData\DataDefinition;
  * Stores per-map Leaflet Edit preferences as a JSON object.
  *
  * Single 'value' text column holding the 'leaflet_edit' settings sections
- * (click tolerance, controls, Geoman, Turf, Arrowheads) that override the
- * content type display at render time. Tools, control positions and
- * basemap keep their dedicated fields and are never stored here. An empty
- * value means "inherit everything from the content type".
+ * (click tolerance, controls, Geoman, Turf, Arrowheads, per-trace label
+ * overrides) that override the content type display at render time.
+ * Tools, control positions and basemap keep their dedicated fields and
+ * are never stored here. An empty value means "inherit everything from
+ * the content type".
  */
 #[FieldType(
   id: 'leaflet_edit_settings',
