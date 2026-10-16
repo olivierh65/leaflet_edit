@@ -1,7 +1,7 @@
 name: 'Leaflet Map Editor'
 type: module
 description: 'Leaflet Map Editor'
-core_version_requirement: ^9 || ^10
+core_version_requirement: ^9 || ^10 || ^11
 package: 'Custom'
 dependencies:
   - leaflet (>=10.2.0)
