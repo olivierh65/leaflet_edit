@@ -1,7 +1,7 @@
 name: 'Leaflet Map Editor'
 type: module
 description: 'Display and edit GeoJSON files on a Leaflet map, with save and revision history.'
-core_version_requirement: ^10.2
+core_version_requirement: ^10.2 || ^11
 package: 'Custom'
 configure: leaflet_edit.settings
 dependencies:

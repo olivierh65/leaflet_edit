@@ -150,6 +150,7 @@ leaflet.select2:
       js/select2/dist/css/select2.css: {}
   dependencies:
     - leaflet/leaflet
+    - core/jquery
     - core/drupalSettings
 
 leaflet.Dialog:

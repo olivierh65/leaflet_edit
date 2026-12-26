@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Drupal\leaflet_edit\Service;
 
 use Drupal\Core\Cache\CacheBackendInterface;
-use Drupal\Core\Config\ConfigFactoryInterface;
-use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\StreamWrapper\StreamWrapperManagerInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
@@ -36,8 +34,6 @@ class LeafletEditService extends LeafletService {
     RequestStack $request_stack,
     CacheBackendInterface $cache,
     FileUrlGeneratorInterface $file_url_generator,
-    protected EntityTypeManagerInterface $entityTypeManager,
-    protected ConfigFactoryInterface $configFactory,
   ) {
     parent::__construct(
       $current_user,

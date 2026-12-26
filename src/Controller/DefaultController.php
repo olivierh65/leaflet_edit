@@ -6,9 +6,9 @@ namespace Drupal\leaflet_edit\Controller;
 
 use Drupal\Component\Serialization\Json;
 use Drupal\Core\Controller\ControllerBase;
-use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\leaflet_edit\Service\GpxExporter;
 use Drupal\leaflet_edit\Service\PermissionChecker;
+use Drupal\node\NodeInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -27,7 +27,6 @@ class DefaultController extends ControllerBase {
    * Constructs a DefaultController object.
    */
   public function __construct(
-    protected EntityTypeManagerInterface $entityTypeManagerService,
     protected PermissionChecker $permissionChecker,
     protected GpxExporter $gpxExporter,
   ) {}
@@ -37,7 +36,6 @@ class DefaultController extends ControllerBase {
    */
   public static function create(ContainerInterface $container): static {
     return new static(
-      $container->get('entity_type.manager'),
       $container->get('leaflet_edit.permission_checker'),
       $container->get('leaflet_edit.gpx_exporter'),
     );

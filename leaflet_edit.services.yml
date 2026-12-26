@@ -10,8 +10,6 @@ services:
       - '@request_stack'
       - '@cache.leaflet'
       - '@file_url_generator'
-      - '@entity_type.manager'
-      - '@config.factory'
   leaflet_edit.permission_checker:
     class: Drupal\leaflet_edit\Service\PermissionChecker
     arguments: ['@current_user']
