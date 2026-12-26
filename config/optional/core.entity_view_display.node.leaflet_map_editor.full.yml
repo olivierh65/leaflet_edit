@@ -1,50 +1,58 @@
+uuid: dd5e4585-0858-4bfc-b96c-64866f067ecb
 langcode: en
 status: true
 dependencies:
-  enforced:
   config:
-    - field.field.node.leaflet_edit.field_leaflet_edit_description
-    - field.field.node.leaflet_edit.field_leaflet_edit_geojsonfile
-    - field.field.node.leaflet_edit.field_leaflet_edit_modification
-    - node.type.leaflet_edit
+    - core.entity_view_mode.node.full
+    - field.field.node.leaflet_map_editor.field_geofile_traces
+    - field.field.node.leaflet_map_editor.field_leaflet_basemap
+    - field.field.node.leaflet_map_editor.field_leaflet_geoman_pos
+    - field.field.node.leaflet_map_editor.field_leaflet_locate_pos
+    - field.field.node.leaflet_map_editor.field_leaflet_tools
+    - field.field.node.leaflet_map_editor.field_leafletedit_description
+    - node.type.leaflet_map_editor
   module:
     - leaflet_edit
     - user
-id: node.leaflet_edit.default
+id: node.leaflet_map_editor.full
 targetEntityType: node
-bundle: leaflet_edit
-mode: default
+bundle: leaflet_map_editor
+mode: full
 content:
-  field_leaflet_edit_description:
-    type: string
-    label: above
-    settings:
-      link_to_entity: false
-    third_party_settings: {  }
-    weight: 101
-    region: content
-  field_leaflet_edit_geojsonfile:
+  field_geofile_traces:
     type: leaflet_edit_formatter
-    label: above
+    label: hidden
     settings:
-      leaflet_map: ''
-      height: '400'
+      leaflet_map: openstreetmap
+      height: '600'
       height_unit: px
-      gesture_handling: '0'
-      map_position:
-        center:
-          lat: '0'
-          lon: '0'
-        zoomControlPosition: topleft
-        zoom: '5'
-        minZoom: '1'
-        maxZoom: '18'
-        zoomFiner: '0'
-        force: 0
-      path: '{"color":"#3388ff","opacity":"1.0","stroke":true,"weight":3,"fill":"depends","fillColor":"*","fillOpacity":"0.2","radius":"6"}'
-      hide_empty_map: 0
-      disable_wheel: 0
+      leaflet_edit:
+        leaflet:
+          tolerance: 10
+        locatecontrol:
+          control: true
+          position: bottomright
+        tools:
+          geoman: geoman
+          locatecontrol: locatecontrol
+          panel_layers: panel_layers
+          notifications: notifications
+          fullscreen: fullscreen
+          ajax: ajax
+          contextmenu: contextmenu
+          control_window: control_window
+          cascadebuttons: cascadebuttons
+          distance_markers: distance_markers
+          geometryutil: geometryutil
+          turf: turf
+          togeojson: togeojson
+          slider: slider
+          togpx: togpx
+          arrowheads: arrowheads
       multiple_map: false
+      hide_empty_map: false
+      disable_wheel: false
+      gesture_handling: false
       fitbounds_options: '{"padding":[0,0]}'
       popup: false
       popup_content: ''
@@ -57,7 +65,17 @@ content:
       leaflet_tooltip:
         value: ''
         options: '{"permanent":false,"direction":"center"}'
-      weight: null
+      map_position:
+        force: false
+        center:
+          lat: 0
+          lon: 0
+        zoomControlPosition: topleft
+        zoom: 5
+        minZoom: 1
+        maxZoom: 18
+        zoomFiner: 0
+      weight: 0
       icon:
         iconType: marker
         iconUrl: ''
@@ -99,11 +117,14 @@ content:
         control: false
         options: '{"position": "topright", "setView": "untilPanOrZoom", "returnToPrevBounds":true, "keepCurrentZoomLevel": true, "strings": {"title": "Locate my position"}}'
         automatic: false
+      path: '{"color":"#3388ff","opacity":"1.0","stroke":true,"weight":3,"fill":"depends","fillColor":"*","fillOpacity":"0.2","radius":"6"}'
       feature_properties:
         values: ''
       geocoder:
         control: false
         settings:
+          set_marker: false
+          popup: false
           autocomplete:
             placeholder: 'Search Address'
             title: 'Search an Address on the Map'
@@ -113,49 +134,11 @@ content:
           min_terms: 4
           delay: 800
           zoom: 16
-          popup: false
           options: ''
       map_lazy_load:
         lazy_load: 0
-    third_party_settings:
-      ds:
-        ds_limit: ''
-        ft:
-          id: expert
-          settings:
-            lb: ''
-            lbw: false
-            lbw-el: ''
-            lbw-cl: ''
-            lbw-at: ''
-            lb-col: false
-            ow: false
-            ow-el: ''
-            ow-cl: ''
-            ow-at: ''
-            ow-def-at: false
-            ow-def-cl: false
-            fis: false
-            fis-el: ''
-            fis-cl: ''
-            fis-at: ''
-            fis-def-at: false
-            fi: false
-            fi-el: ''
-            fi-cl: ''
-            fi-at: ''
-            fi-def-at: false
-            prefix: ''
-            suffix: ''
-    weight: 104
-    region: content
-  field_leaflet_edit_modification:
-    type: string
-    label: above
-    settings:
-      link_to_entity: false
     third_party_settings: {  }
-    weight: 102
+    weight: 10
     region: content
   links:
     settings: {  }
@@ -166,4 +149,11 @@ hidden:
   entity_print_view_epub: true
   entity_print_view_pdf: true
   entity_print_view_word_docx: true
+  field_leaflet_basemap: true
+  field_leaflet_geoman_pos: true
+  field_leaflet_locate_pos: true
+  field_leaflet_tools: true
+  field_leafletedit_description: true
+  field_leaflet_settings: true
   langcode: true
+

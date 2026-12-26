@@ -11,3 +11,584 @@ input.leaflet-panel-layers-selector[type="radio"] {
 .leaflet-panel-layers-title {
     padding-left: 3px;
 }
+
+/* Popup tactile des actions de trace (tap) : remplace le contextmenu sur mobile. */
+.leaflet-edit-trace-popup-wrap .leaflet-popup-content {
+    margin: 12px 14px;
+    line-height: 1.4;
+}
+
+.leaflet-edit-trace-popup-title {
+    font-weight: 700;
+    font-size: 14px;
+    margin-bottom: 8px;
+    word-break: break-word;
+}
+
+.leaflet-edit-trace-popup-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 50vh;
+    overflow-y: auto;
+}
+
+.leaflet-edit-trace-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 10px 12px;
+    font-size: 14px;
+    text-align: left;
+    background: #fff;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.leaflet-edit-trace-btn i {
+    width: 18px;
+    text-align: center;
+}
+
+.leaflet-edit-trace-btn:not(:disabled):hover,
+.leaflet-edit-trace-btn:not(:disabled):focus-visible {
+    background: #f4f4f4;
+}
+
+.leaflet-edit-trace-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+@media (max-width: 768px) {
+    .leaflet-edit-trace-popup-wrap .leaflet-popup-content {
+        margin: 10px 12px;
+    }
+
+    .leaflet-edit-trace-btn {
+        min-height: 48px;
+        font-size: 15px;
+    }
+}
+
+/* Fenêtre "opération en cours" : spinner + overlay modal. */
+.leaflet-edit-busy {
+    text-align: center;
+    padding: 12px 8px;
+    min-width: 220px;
+}
+
+.leaflet-edit-busy p {
+    margin: 12px 0 4px;
+    font-size: 14px;
+}
+
+.leaflet-edit-spinner {
+    width: 40px;
+    height: 40px;
+    margin: 0 auto;
+    border: 4px solid #ddd;
+    border-top-color: #333;
+    border-radius: 50%;
+    animation: leaflet-edit-spin 0.8s linear infinite;
+}
+
+@keyframes leaflet-edit-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* Fenêtre Infos / Style : tableau + champs tactiles. */
+.leaflet-edit-info-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 12px;
+    font-size: 14px;
+}
+
+.leaflet-edit-info-table th,
+.leaflet-edit-info-table td {
+    text-align: left;
+    padding: 6px 8px;
+    border-bottom: 1px solid #eee;
+}
+
+.leaflet-edit-info-table th {
+    width: 40%;
+    color: #555;
+    font-weight: 600;
+}
+
+.leaflet-edit-info-group {
+    margin-bottom: 10px;
+}
+
+.leaflet-edit-info-group label {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 14px;
+}
+
+.leaflet-edit-info-group input[type="color"] {
+    width: 100%;
+    min-height: 44px;
+    padding: 2px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    touch-action: manipulation;
+}
+
+.leaflet-edit-info-group input[type="number"],
+.leaflet-edit-info-group select {
+    width: 100%;
+    min-height: 44px;
+    font-size: 15px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    background: #fff;
+    touch-action: manipulation;
+}
+
+/* Fenêtres L.control.window : formulaires tactiles (affectation de trace). */
+.leaflet-edit-assign-group {
+    margin-bottom: 10px;
+}
+
+.leaflet-edit-assign-group label {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 14px;
+}
+
+.leaflet-edit-assign-group select {
+    min-height: 44px;
+    font-size: 15px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    background: #fff;
+    touch-action: manipulation;
+}
+
+.leaflet-control-window .promptButtons button {
+    min-height: 44px;
+    min-width: 88px;
+    font-size: 15px;
+    opacity: 1;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    touch-action: manipulation;
+}
+
+@media (max-width: 768px) {
+    .leaflet-control-window {
+        margin: 4px;
+    }
+
+    .leaflet-edit-assign-group select,
+    .leaflet-control-window .promptButtons button {
+        min-height: 48px;
+    }
+}
+
+/* Panneau "détail par fichier" : 1 ligne par trace (nom + style). */
+.leaflet-edit-file-detail {
+    min-width: 260px;
+    max-width: 340px;
+    max-height: 60vh;
+    overflow-y: auto;
+}
+
+.leaflet-edit-file-row {
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    padding: 8px;
+    margin-bottom: 8px;
+    background: #fafafa;
+}
+
+.leaflet-edit-file-row-head {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+
+.leaflet-edit-file-label {
+    flex: 1;
+    min-width: 0;
+    min-height: 40px;
+    font-size: 14px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    padding: 4px 8px;
+}
+
+.leaflet-edit-file-zoom,
+.leaflet-edit-file-toggle {
+    min-width: 40px;
+    min-height: 40px;
+    font-size: 16px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    background: #fff;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.leaflet-edit-file-row-style {
+    display: flex;
+    gap: 6px;
+}
+
+.leaflet-edit-file-color {
+    width: 48px;
+    min-height: 40px;
+    padding: 2px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+}
+
+.leaflet-edit-file-weight {
+    width: 56px;
+    min-height: 40px;
+    font-size: 14px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+}
+
+.leaflet-edit-file-dash {
+    flex: 1;
+    min-width: 0;
+    min-height: 40px;
+    font-size: 14px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    background: #fff;
+}
+
+/* Attributs de la trace (lecture seule) : Détail fichier + Infos/Style. */
+.leaflet-edit-file-attrs {
+    margin-top: 6px;
+}
+
+.leaflet-edit-file-attrs-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.leaflet-edit-file-attrs-table th,
+.leaflet-edit-file-attrs-table td {
+    text-align: left;
+    padding: 4px 6px;
+    border-bottom: 1px solid #eee;
+    word-break: break-word;
+}
+
+.leaflet-edit-file-attrs-table th {
+    width: 35%;
+    color: #555;
+    font-weight: 600;
+}
+
+/* Points kilométriques (leaflet-distance-markers) : pastilles lisibles. */
+.leaflet-edit-km-marker {
+    background: #fff;
+    border: 2px solid #333;
+    border-radius: 50%;
+    color: #111;
+    font-size: 11px;
+    font-weight: 700;
+    text-align: center;
+    line-height: 1.2;
+    padding: 2px 4px;
+    white-space: nowrap;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 40%);
+}
+
+/* La carte est un contenu clair (tuiles) : on le déclare explicitement pour
+   que les navigateurs mobiles (Samsung Internet en mode Nuit, Chrome avec
+   assombrissement auto) n'appliquent pas d'assombrissement forcé qui rend
+   la carte plus sombre que prévu. */
+.leaflet-container {
+    color-scheme: light;
+}
+
+/* Compensation du mode Nuit Samsung Internet : avec une préférence sombre,
+   le navigateur assombrit les tuiles raster (fond de carte). On restaure
+   une luminosité normale sur les tuiles uniquement — traces, pastille et
+   contrôles ne sont pas touchés. Classe posée par le JS quand
+   SamsungBrowser + prefers-color-scheme: dark sont détectés. */
+.leaflet-container.leaflet-edit-samsung-night .leaflet-tile {
+    filter: brightness(1.18);
+}
+
+/* Layout 3 barres : Geoman à gauche, layers à droite, métier en haut. */
+.leaflet-top.leaflet-center,
+.leaflet-top-center,
+.leaflet-bottom.leaflet-center,
+.leaflet-bottom-center {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1000;
+    pointer-events: none;
+}
+
+.leaflet-top.leaflet-center,
+.leaflet-top-center {
+    top: 0;
+}
+
+.leaflet-bottom.leaflet-center,
+.leaflet-bottom-center {
+    bottom: 0;
+}
+
+.leaflet-top.leaflet-center .leaflet-control,
+.leaflet-top-center .leaflet-control,
+.leaflet-bottom.leaflet-center .leaflet-control,
+.leaflet-bottom-center .leaflet-control {
+    pointer-events: auto;
+    float: none;
+    display: inline-block;
+    vertical-align: top;
+}
+
+/* Bouton carte piloté UNIQUEMENT via la barre métier : jamais visible
+   sur la carte. Règle !important (et non masquage JS ponctuel) : survit
+   aux ré-affichages internes de la librairie. (Le StyleEditor, lui, ne
+   crée plus aucun bouton : voir ensureStyleEditor(), usage
+   programmatique sans addControl.) */
+.leaflet-control-locate {
+    display: none !important;
+}
+
+/* Barre métier : groupes horizontaux, sous-menus verticaux, icones SVG.
+   Le conteneur porte les 2 classes (base + metier) : on cible les deux
+   pour survivre a la specificite du CSS Leaflet (.leaflet-top .leaflet-control). */
+.leaflet-control-cascadeButtons.leaflet-control-businessBar {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: flex-start;
+    gap: 4px;
+    float: none !important;
+    clear: none !important;
+}
+
+.leaflet-control-cascadeButtons.leaflet-control-businessBar > div {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center;
+    float: none !important;
+    clear: none !important;
+}
+
+.leaflet-control-businessBar button {
+    min-width: 34px;
+    min-height: 34px;
+    font-size: 14px;
+    touch-action: manipulation;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #333;
+}
+
+.leaflet-control-businessBar button svg {
+    width: 17px;
+    height: 17px;
+    display: block;
+    pointer-events: none;
+}
+
+.leaflet-control-businessBar .hidden,
+.leaflet-control-editConfirm .hidden {
+    display: none !important;
+}
+
+/* Barre Valider / Annuler : 2 gros boutons verts / rouges en bas. */
+.leaflet-control-cascadeButtons.leaflet-control-editConfirm {
+    display: flex !important;
+    flex-direction: row !important;
+    gap: 10px;
+    float: none !important;
+    clear: none !important;
+}
+
+.leaflet-control-editConfirm button {
+    min-width: 56px;
+    min-height: 56px;
+    border-radius: 50%;
+    font-size: 20px;
+    touch-action: manipulation;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 1px 5px rgb(0 0 0 / 65%);
+    background: #fff;
+    border: none;
+    cursor: pointer;
+}
+
+.leaflet-control-editConfirm button svg {
+    width: 26px;
+    height: 26px;
+    display: block;
+    pointer-events: none;
+}
+
+.leaflet-control-editConfirm .cascade-main-btn[title*="Valider"] {
+    background: #2e7d32;
+    color: #fff;
+}
+
+.leaflet-control-editConfirm .cascade-main-btn[title*="Annuler"] {
+    background: #c62828;
+    color: #fff;
+}
+
+@media (max-width: 768px) {
+    .leaflet-control-businessBar button {
+        min-width: 38px;
+        min-height: 38px;
+    }
+
+    /* Barre métier compacte et haute : remonte près du bord supérieur
+       (les boutons réduits tiennent à côté de la barre de zoom). */
+    .leaflet-top.leaflet-center,
+    .leaflet-top-center {
+        top: 8px;
+    }
+}
+
+
+/* Points (circleMarker) : même teinte, remplissage par défaut Leaflet
+   (fillColor = color, fillOpacity 0.2). */
+circle.leaflet-edit-trace-perf {
+    stroke: #ff0000;
+    stroke-width: 5;
+    stroke-opacity: 1;
+    fill: #ff0000;
+    fill-opacity: 0.2;
+}
+
+/* Liseré blanc de part et d'autre du trait (halo). Le drop-shadow épouse
+   la forme du path : 4 ombres portées à 0 flou = ~1 px net tout autour.
+   Doubler avec les diagonales pour ~2 px. Coût GPU : à comparer avec/sans
+   dans la mesure de perfs (alternative "casing" = 2 polylignes). */
+path.leaflet-edit-trace-perf {
+    filter:
+        drop-shadow(2px 0 0 #ffffff)
+        drop-shadow(-2px 0 0 #ffffff)
+        drop-shadow(0 2px 0 #ffffff)
+        drop-shadow(0 -2px 0 #ffffff);
+}
+
+/* Pastille de progression du chargement des données (gros volumes).
+   Rendue comme un contrôle Leaflet natif (coin topcenter, SOUS la barre
+   métier) : seul chemin d'affichage fiable sur tous les navigateurs
+   mobiles, dont Samsung Internet. Aucun flex/grid requis (block +
+   inline-block uniquement) pour les vieux moteurs. Insensible au clic.
+   Classes neutres (sans "loading") : certains bloqueurs de contenu
+   Samsung masquent les éléments dont la classe évoque un chargement. */
+.leaflet-top-center .leaflet-control.leaflet-edit-progress,
+.leaflet-edit-progress-legacy {
+    position: absolute;
+    left: 50%;
+    -webkit-transform: translateX(-50%);
+    transform: translateX(-50%);
+    z-index: 1200;
+    pointer-events: none;
+    display: none;
+    max-width: 86vw;
+    overflow: hidden;
+    background: #ffffff;
+    border: 1px solid #888;
+    border-radius: 20px;
+    padding: 6px 14px;
+    font-size: 13px;
+    line-height: 1.4;
+    color: #222;
+    box-shadow: 0 1px 5px rgba(0, 0, 0, 0.35);
+    white-space: nowrap;
+    opacity: 1;
+}
+
+/* Dans le coin topcenter (positionné : référentiel), juste sous la barre. */
+.leaflet-top-center .leaflet-control.leaflet-edit-progress {
+    top: 100%;
+    margin-top: 8px;
+}
+
+/* Repli moteurs très anciens : pastille absolue racine de carte. */
+.leaflet-edit-progress-legacy {
+    top: 58px;
+}
+
+.leaflet-top-center .leaflet-control.leaflet-edit-progress.visible,
+.leaflet-edit-progress-legacy.visible {
+    display: block;
+}
+
+.leaflet-edit-progress-spinner {
+    display: inline-block;
+    vertical-align: middle;
+    width: 14px;
+    height: 14px;
+    margin-right: 8px;
+    border-radius: 50%;
+    border: 2px solid #ccc;
+    border-top-color: #333;
+    -webkit-animation: leaflet-edit-spin 0.8s linear infinite;
+    animation: leaflet-edit-spin 0.8s linear infinite;
+}
+
+.leaflet-edit-progress-text {
+    display: inline-block;
+    vertical-align: middle;
+    max-width: 70vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+@-webkit-keyframes leaflet-edit-spin {
+    to {
+        -webkit-transform: rotate(360deg);
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes leaflet-edit-spin {
+    to {
+        -webkit-transform: rotate(360deg);
+        transform: rotate(360deg);
+    }
+}
+
+@media (max-width: 768px) {
+    /* Pastille : texte légèrement réduit sur mobile, tronqué proprement
+       au lieu de déborder (overflow:hidden). */
+    .leaflet-top-center .leaflet-control.leaflet-edit-progress,
+    .leaflet-edit-progress-legacy {
+        font-size: 12px;
+        padding: 6px 12px;
+    }
+}
+
+/* Correctifs mobiles (Android Chrome / Samsung Internet) : la barre ne
+   laisse pas les gestes tactiles traverser vers la carte et la pastille
+   reste insensible au clic (ne bloque jamais les interactions). */
+.leaflet-control-businessBar,
+.leaflet-control-businessBar button {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.leaflet-top-center .leaflet-control.leaflet-edit-progress,
+.leaflet-edit-progress-legacy {
+    pointer-events: none !important;
+}

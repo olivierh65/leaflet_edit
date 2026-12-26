@@ -1,0 +1,12 @@
+uuid: 3b8b612f-b732-491c-9eb0-6d148da3f196
+langcode: en
+status: true
+dependencies:
+  module:
+    - geofile_field
+id: leaflet_editor_read
+label: 'Leaflet Editor Read'
+weight: 7
+is_admin: false
+permissions:
+  - 'view geofile traces'

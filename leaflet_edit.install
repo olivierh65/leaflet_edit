@@ -1,0 +1,507 @@
+<?php
+
+/**
+ * @file
+ * Install, update and uninstall functions for the Leaflet Map Editor module.
+ */
+
+
+use Drupal\field\Entity\FieldConfig;
+use Drupal\field\Entity\FieldStorageConfig;
+
+/**
+ * Implements hook_install().
+ */
+function leaflet_edit_install(): void {
+  _leaflet_edit_ensure_basemap_field();
+  _leaflet_edit_ensure_settings_field();
+}
+
+/**
+ * Creates the per-node basemap override field (field_leaflet_basemap).
+ *
+ * Priority at render time (LeafletEditFormatter::resolveBasemap()): node
+ * value wins when set, formatter (display / content type) setting otherwise.
+ */
+function leaflet_edit_update_10001(): string {
+  _leaflet_edit_ensure_basemap_field();
+  return (string) t('Per-node basemap override field (field_leaflet_basemap) created and wired into the leaflet_map_editor form/view displays.');
+}
+
+/**
+ * Enables the Arrowheads JS tool on existing map view displays.
+ *
+ * Displays configured before the tool existed store an explicit tools list
+ * without the 'arrowheads' key, so the library would never attach. New
+ * displays get it from LeafletEditFormatter::defaultSettings().
+ */
+function leaflet_edit_update_10002(): string {
+  $storage = \Drupal::entityTypeManager()->getStorage('entity_view_display');
+  $patched = 0;
+  foreach (['node.leaflet_map_editor.default', 'node.leaflet_map_editor.full', 'node.leaflet_map_editor.teaser'] as $id) {
+    $display = $storage->load($id);
+    if (!$display) {
+      continue;
+    }
+    foreach (['field_geofile_traces', 'field_leaflet_geojson_files'] as $field_name) {
+      $component = $display->getComponent($field_name);
+      if (!$component || ($component['type'] ?? '') !== 'leaflet_edit_formatter') {
+        continue;
+      }
+      if (isset($component['settings']['leaflet_edit']['tools']['arrowheads'])) {
+        continue;
+      }
+      $component['settings']['leaflet_edit']['tools']['arrowheads'] = 'arrowheads';
+      $display->setComponent($field_name, $component)->save();
+      $patched++;
+    }
+  }
+  return (string) t('Arrowheads tool enabled on @n map display component(s).', ['@n' => $patched]);
+}
+
+/**
+ * Copies Turf/Arrowheads settings from the default to the other displays.
+ *
+ * Complements the runtime inheritance
+ * (LeafletEditFormatter::resolveModuleSettings()): backfills the keys so
+ * the view-mode configuration forms display the effective values instead
+ * of fallbacks. Only fills missing sections, never overwrites explicit
+ * per-mode values.
+ */
+function leaflet_edit_update_10003(): string {
+  $storage = \Drupal::entityTypeManager()->getStorage('entity_view_display');
+  $default = $storage->load('node.leaflet_map_editor.default');
+  if (!$default) {
+    return (string) t('Default display not found, nothing to copy.');
+  }
+  $source = $default->getComponent('field_geofile_traces');
+  if (($source['type'] ?? '') !== 'leaflet_edit_formatter' || !isset($source['settings']['leaflet_edit'])) {
+    return (string) t('No leaflet_edit_formatter on the default display, nothing to copy.');
+  }
+  $patched = 0;
+  foreach (['node.leaflet_map_editor.full', 'node.leaflet_map_editor.teaser'] as $id) {
+    $display = $storage->load($id);
+    if (!$display) {
+      continue;
+    }
+    $component = $display->getComponent('field_geofile_traces');
+    if (!$component || ($component['type'] ?? '') !== 'leaflet_edit_formatter') {
+      continue;
+    }
+    $changed = FALSE;
+    foreach (['turf', 'arrowheads'] as $key) {
+      if (!isset($component['settings']['leaflet_edit'][$key]) && isset($source['settings']['leaflet_edit'][$key])) {
+        $component['settings']['leaflet_edit'][$key] = $source['settings']['leaflet_edit'][$key];
+        $changed = TRUE;
+      }
+    }
+    if ($changed) {
+      $display->setComponent('field_geofile_traces', $component)->save();
+      $patched++;
+    }
+  }
+  return (string) t('Turf/Arrowheads settings copied to @n display(s).', ['@n' => $patched]);
+}
+
+/**
+ * Removes per-mode Turf/Arrowheads copies (single source of truth).
+ *
+ * Turf/Arrowheads parameters are now ALWAYS inherited from the bundle
+ * default display at render time
+ * (LeafletEditFormatter::resolveModuleSettings()), so per-mode copies
+ * (e.g. backfilled by update 10003) would only create stale divergence.
+ * This removes those two sections from the non-default displays,
+ * preserving everything else.
+ */
+function leaflet_edit_update_10004(): string {
+  $storage = \Drupal::entityTypeManager()->getStorage('entity_view_display');
+  $cleaned = 0;
+  foreach (['node.leaflet_map_editor.full', 'node.leaflet_map_editor.teaser'] as $id) {
+    $display = $storage->load($id);
+    if (!$display) {
+      continue;
+    }
+    $component = $display->getComponent('field_geofile_traces');
+    if (!$component || ($component['type'] ?? '') !== 'leaflet_edit_formatter') {
+      continue;
+    }
+    $changed = FALSE;
+    foreach (['turf', 'arrowheads'] as $key) {
+      if (isset($component['settings']['leaflet_edit'][$key])) {
+        unset($component['settings']['leaflet_edit'][$key]);
+        $changed = TRUE;
+      }
+    }
+    if ($changed) {
+      $display->setComponent('field_geofile_traces', $component)->save();
+      $cleaned++;
+    }
+  }
+  return (string) t('Per-mode Turf/Arrowheads copies removed from @n display(s); Default display is now the single source of truth.', ['@n' => $cleaned]);
+}
+
+/**
+ * Removes the per-mode Geoman section (single source of truth).
+ *
+ * Follows update 10004 (Turf/Arrowheads): Geoman parameters are now
+ * ALWAYS inherited from the bundle default display at render time, so
+ * per-mode copies would only create stale divergence.
+ */
+function leaflet_edit_update_10005(): string {
+  $storage = \Drupal::entityTypeManager()->getStorage('entity_view_display');
+  $cleaned = 0;
+  foreach (['node.leaflet_map_editor.full', 'node.leaflet_map_editor.teaser'] as $id) {
+    $display = $storage->load($id);
+    if (!$display) {
+      continue;
+    }
+    $component = $display->getComponent('field_geofile_traces');
+    if (!$component || ($component['type'] ?? '') !== 'leaflet_edit_formatter') {
+      continue;
+    }
+    if (isset($component['settings']['leaflet_edit']['geoman'])) {
+      unset($component['settings']['leaflet_edit']['geoman']);
+      $display->setComponent('field_geofile_traces', $component)->save();
+      $cleaned++;
+    }
+  }
+  return (string) t('Per-mode Geoman copies removed from @n display(s); Default display is now the single source of truth.', ['@n' => $cleaned]);
+}
+
+/**
+ * Enables the StyleEditor JS tool on map displays.
+ *
+ * The interactive style editing ("Style interactif" business-bar entry
+ * and context menu) requires the leaflet-styleeditor library, which only
+ * loads when the tool is checked. Mounting stays lazy (on first use), so
+ * enabling the tool changes nothing visually until opened.
+ */
+function leaflet_edit_update_10006(): string {
+  $storage = \Drupal::entityTypeManager()->getStorage('entity_view_display');
+  $patched = 0;
+  foreach (['node.leaflet_map_editor.default', 'node.leaflet_map_editor.full'] as $id) {
+    $display = $storage->load($id);
+    if (!$display) {
+      continue;
+    }
+    $component = $display->getComponent('field_geofile_traces');
+    if (!$component || ($component['type'] ?? '') !== 'leaflet_edit_formatter') {
+      continue;
+    }
+    if (empty($component['settings']['leaflet_edit']['tools']['styleeditor'])) {
+      $component['settings']['leaflet_edit']['tools']['styleeditor'] = 'styleeditor';
+      $display->setComponent('field_geofile_traces', $component)->save();
+      $patched++;
+    }
+  }
+  return (string) t('StyleEditor tool enabled on @n map display component(s).', ['@n' => $patched]);
+}
+
+/**
+ * Refreshes the per-node override field descriptions (snapshot semantics).
+ *
+ * New nodes now start as an explicit copy of the content type settings
+ * (see leaflet_edit_node_create()): "empty = inherit" is only the dynamic
+ * fallback for pre-existing nodes. Updates the help texts accordingly.
+ * Idempotent: only touches the four override fields when they exist.
+ */
+function leaflet_edit_update_10007(): string {
+  $descriptions = [
+    'field_leaflet_basemap' => "Fond de carte de cette carte. Recopié depuis le réglage du content type à la création, modifiable ici. Vide = utilise le fond du content type (héritage dynamique).",
+    'field_leaflet_tools' => "Outils activés sur cette carte. Recopiés depuis le content type à la création : décochez pour désactiver une option héritée. « Aucun outil » = socle seul. Vide = hérite dynamiquement du content type.",
+    'field_leaflet_geoman_pos' => "Position du contrôle Geoman sur cette carte. Recopiée depuis le content type à la création, modifiable ici. Vide = hérite du content type.",
+    'field_leaflet_locate_pos' => "Position du contrôle LocateControl sur cette carte. Recopiée depuis le content type à la création, modifiable ici. Vide = hérite du content type.",
+  ];
+  $patched = 0;
+  foreach ($descriptions as $field_name => $description) {
+    $field = FieldConfig::loadByName('node', 'leaflet_map_editor', $field_name);
+    if (!$field || $field->getDescription() === $description) {
+      continue;
+    }
+    $field->setDescription($description)->save();
+    $patched++;
+  }
+  return (string) t('Per-node override field descriptions refreshed on @n field(s).', ['@n' => $patched]);
+}
+
+/**
+ * Explicit "Default" choice + required per-node override fields.
+ *
+ * The implicit "empty = inherit" is gone: every override field is now
+ * required and offers an explicit "_default" ("Défaut") choice that
+ * follows the content type, so disabling an inherited option is always
+ * expressible (creation/restore snapshots stay concrete). Applies to
+ * existing sites:
+ * - prepends "_default" to the tools/geoman_pos/locate_pos storages
+ *   (the basemap storage is dynamic, see
+ *   leaflet_edit_basemap_allowed_values());
+ * - marks the four override fields required;
+ * - refreshes their descriptions.
+ * Idempotent. Empty values on pre-existing nodes keep the historic
+ * dynamic inheritance at render time until re-saved.
+ */
+function leaflet_edit_update_10008(): string {
+  $patched = 0;
+
+  foreach (['field_leaflet_tools', 'field_leaflet_geoman_pos', 'field_leaflet_locate_pos'] as $field_name) {
+    $storage = FieldStorageConfig::loadByName('node', $field_name);
+    if (!$storage) {
+      continue;
+    }
+    $allowed = $storage->getSetting('allowed_values') ?? [];
+    if (!is_array($allowed)) {
+      continue;
+    }
+    // Preserve the stored shape (flat value=>label map or value/label
+    // sequence, depending on how the config was last written): only ADD
+    // the key. Rewriting in the other shape would look like every old
+    // key was removed, tripping the options update guard
+    // ("...with existing data cannot have its keys changed") although
+    // adding a key is safe (no data uses it, no schema change).
+    if (array_is_list($allowed)) {
+      $has = FALSE;
+      foreach ($allowed as $item) {
+        if (is_array($item) && ($item['value'] ?? NULL) === '_default') {
+          $has = TRUE;
+          break;
+        }
+      }
+      if (!$has) {
+        array_unshift($allowed, ['value' => '_default', 'label' => 'Défaut (réglage du content type)']);
+        $storage->setSetting('allowed_values', $allowed)->save();
+        $patched++;
+      }
+    }
+    elseif (!array_key_exists('_default', $allowed)) {
+      $storage->setSetting('allowed_values', ['_default' => 'Défaut (réglage du content type)'] + $allowed)->save();
+      $patched++;
+    }
+  }
+
+  $fields = [
+    'field_leaflet_basemap' => "Fond de carte de cette carte. « Défaut » suit le réglage du content type. Valeur initiale recopiée depuis le content type (bouton « Restore defaults » pour réappliquer).",
+    'field_leaflet_tools' => "Outils activés sur cette carte — décochez pour désactiver une option. « Défaut » suit le content type, « Aucun outil » charge le socle seul. Valeurs initiales recopiées depuis le content type.",
+    'field_leaflet_geoman_pos' => "Position du contrôle Geoman sur cette carte. « Défaut » suit le content type. Valeur initiale recopiée depuis le content type.",
+    'field_leaflet_locate_pos' => "Position du contrôle LocateControl sur cette carte. « Défaut » suit le content type. Valeur initiale recopiée depuis le content type.",
+  ];
+  foreach ($fields as $field_name => $description) {
+    $field = FieldConfig::loadByName('node', 'leaflet_map_editor', $field_name);
+    if (!$field) {
+      continue;
+    }
+    $changed = FALSE;
+    if (!$field->isRequired()) {
+      $field->setRequired(TRUE);
+      $changed = TRUE;
+    }
+    if ($field->getDescription() !== $description) {
+      $field->setDescription($description);
+      $changed = TRUE;
+    }
+    if ($changed) {
+      $field->save();
+      $patched++;
+    }
+  }
+  return (string) t('Explicit "Default" choice added and override fields marked required on @n item(s).', ['@n' => $patched]);
+}
+
+/**
+ * Creates the per-map Leaflet Edit preferences field.
+ *
+ * field_leaflet_settings stores the same preference sections as the
+ * content type display (tolerance, controls, Geoman, Turf, Arrowheads),
+ * minus tools and positions (dedicated fields), merged recursively over
+ * the display at render time. The creation/restore snapshot pre-fills
+ * it on new maps; existing maps keep an empty field (dynamic
+ * inheritance: zero behavior change until edited).
+ */
+function leaflet_edit_update_10009(): string {
+  _leaflet_edit_ensure_settings_field();
+  return (string) t('Per-map Leaflet Edit preferences field (field_leaflet_settings) created and wired into the leaflet_map_editor form display.');
+}
+
+/**
+ * Makes the per-node override fields optional again (empty = inherit).
+ *
+ * Update 10008 marked the override fields required with an explicit
+ * "_default" choice. Pre-existing nodes with empty values (historic
+ * dynamic inheritance) then fail validation on edit with "field is
+ * required" (field_leaflet_tools, field_leaflet_geoman_pos,
+ * field_leaflet_locate_pos, field_leaflet_basemap). New nodes already
+ * start with an explicit snapshot via leaflet_edit_node_create(), and the
+ * renderer still treats both empty and "_default" as "follow the content
+ * type", so required brings no value and only breaks backward
+ * compatibility. Idempotent.
+ */
+function leaflet_edit_update_10010(): string {
+  $fields = [
+    'field_leaflet_basemap' => "Fond de carte de cette carte. « Défaut » ou vide suit le réglage du content type. Valeur initiale recopiée depuis le content type (bouton « Restore defaults » pour réappliquer).",
+    'field_leaflet_tools' => "Outils activés sur cette carte — décochez pour désactiver une option. « Défaut » ou vide suit le content type, « Aucun outil » charge le socle seul. Valeurs initiales recopiées depuis le content type.",
+    'field_leaflet_geoman_pos' => "Position du contrôle Geoman sur cette carte. « Défaut » ou vide suit le content type. Valeur initiale recopiée depuis le content type.",
+    'field_leaflet_locate_pos' => "Position du contrôle LocateControl sur cette carte. « Défaut » ou vide suit le content type. Valeur initiale recopiée depuis le content type.",
+  ];
+  $patched = 0;
+  foreach ($fields as $field_name => $description) {
+    $field = FieldConfig::loadByName('node', 'leaflet_map_editor', $field_name);
+    if (!$field) {
+      continue;
+    }
+    $changed = FALSE;
+    if ($field->isRequired()) {
+      $field->setRequired(FALSE);
+      $changed = TRUE;
+    }
+    if ($field->getDescription() !== $description) {
+      $field->setDescription($description);
+      $changed = TRUE;
+    }
+    if ($changed) {
+      $field->save();
+      $patched++;
+    }
+  }
+  return (string) t('Per-node override fields made optional on @n field(s); empty now inherits from the content type.', ['@n' => $patched]);
+}
+
+/**
+ * Ensures the per-node basemap override field exists and is wired.
+ *
+ * Creates the field storage (list_string with dynamic allowed values from
+ * hook_leaflet_map_info) and the field instance on the leaflet_map_editor
+ * bundle, exposes it in the back-office node form and hides it from the
+ * view displays (the formatter reads the value itself). Idempotent: safe
+ * to run on install and on update.
+ */
+function _leaflet_edit_ensure_basemap_field(): void {
+  $field_name = 'field_leaflet_basemap';
+  $bundle = 'leaflet_map_editor';
+
+  // The node type itself is provided by optional configuration: nothing to
+  // do when it does not exist (yet).
+  $bundles = \Drupal::service('entity_type.bundle.info')->getBundleInfo('node');
+  if (!isset($bundles[$bundle])) {
+    return;
+  }
+
+  if (!FieldStorageConfig::loadByName('node', $field_name)) {
+    FieldStorageConfig::create([
+      'field_name' => $field_name,
+      'entity_type' => 'node',
+      'type' => 'list_string',
+      'cardinality' => 1,
+      'translatable' => FALSE,
+      'settings' => [
+        'allowed_values' => [],
+        'allowed_values_function' => 'leaflet_edit_basemap_allowed_values',
+      ],
+    ])->save();
+  }
+
+  if (!FieldConfig::loadByName('node', $bundle, $field_name)) {
+    FieldConfig::create([
+      'field_name' => $field_name,
+      'entity_type' => 'node',
+      'bundle' => $bundle,
+      'label' => 'Fond de carte (surcharge par carte)',
+      'description' => "Fond de carte de cette carte. « Défaut » ou vide suit le réglage du content type. Valeur initiale recopiée depuis le content type (bouton « Restore defaults » pour réappliquer).",
+      'required' => FALSE,
+      'translatable' => FALSE,
+      'settings' => [],
+      'field_type' => 'list_string',
+    ])->save();
+  }
+
+  // Expose the field in the back-office node form.
+  $form_display = \Drupal::entityTypeManager()
+    ->getStorage('entity_form_display')
+    ->load('node.' . $bundle . '.default');
+  if ($form_display && !$form_display->getComponent($field_name)) {
+    $form_display->setComponent($field_name, [
+      'type' => 'options_select',
+      'weight' => 121,
+      'region' => 'content',
+      'settings' => [],
+    ])->save();
+  }
+
+  // Hide the field in view displays: the formatter consumes the raw value
+  // itself, it must not be rendered as a plain list item.
+  $view_storage = \Drupal::entityTypeManager()->getStorage('entity_view_display');
+  foreach (['default', 'full', 'teaser'] as $mode) {
+    $view_display = $view_storage->load('node.' . $bundle . '.' . $mode);
+    if ($view_display && $view_display->getComponent($field_name)) {
+      $view_display->removeComponent($field_name)->save();
+    }
+  }
+}
+
+/**
+ * Ensures the per-map preferences field exists and is wired.
+ *
+ * Creates the field storage (leaflet_edit_settings JSON, single value)
+ * and the field instance on the leaflet_map_editor bundle, exposes it
+ * in the back-office node form (same sections as the content type
+ * display, minus tools and positions) and hides it from the view
+ * displays (the formatter merges the raw value itself). Idempotent:
+ * safe to run on install and on update.
+ */
+function _leaflet_edit_ensure_settings_field(): void {
+  $field_name = 'field_leaflet_settings';
+  $bundle = 'leaflet_map_editor';
+
+  // The node type itself is provided by optional configuration: nothing to
+  // do when it does not exist (yet).
+  $bundles = \Drupal::service('entity_type.bundle.info')->getBundleInfo('node');
+  if (!isset($bundles[$bundle])) {
+    return;
+  }
+
+  if (!FieldStorageConfig::loadByName('node', $field_name)) {
+    FieldStorageConfig::create([
+      'field_name' => $field_name,
+      'entity_type' => 'node',
+      'type' => 'leaflet_edit_settings',
+      'cardinality' => 1,
+      'translatable' => FALSE,
+      'settings' => [],
+    ])->save();
+  }
+
+  if (!FieldConfig::loadByName('node', $bundle, $field_name)) {
+    FieldConfig::create([
+      'field_name' => $field_name,
+      'entity_type' => 'node',
+      'bundle' => $bundle,
+      'label' => 'Réglages Leaflet Edit (surcharge par carte)',
+      'description' => "Préférences de cette carte (tolérance, contrôles, Geoman, Turf, flèches). Pré-remplies depuis le content type à la création ; vide = suit le content type. Outils, positions et fond de carte gardent leurs champs dédiés.",
+      'required' => FALSE,
+      'translatable' => FALSE,
+      'settings' => [],
+      'field_type' => 'leaflet_edit_settings',
+    ])->save();
+  }
+
+  // Expose the field in the back-office node form.
+  $form_display = \Drupal::entityTypeManager()
+    ->getStorage('entity_form_display')
+    ->load('node.' . $bundle . '.default');
+  if ($form_display && !$form_display->getComponent($field_name)) {
+    $form_display->setComponent($field_name, [
+      'type' => 'leaflet_edit_settings_widget',
+      'weight' => 126,
+      'region' => 'content',
+      'settings' => [],
+    ])->save();
+  }
+
+  // Hide the field in view displays: the formatter consumes the raw value
+  // itself, it must not be rendered as a plain list item.
+  $view_storage = \Drupal::entityTypeManager()->getStorage('entity_view_display');
+  foreach (['default', 'full', 'teaser'] as $mode) {
+    $view_display = $view_storage->load('node.' . $bundle . '.' . $mode);
+    if ($view_display && $view_display->getComponent($field_name)) {
+      $view_display->removeComponent($field_name)->save();
+    }
+  }
+}

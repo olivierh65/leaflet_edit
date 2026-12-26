@@ -1,12 +1,15 @@
 name: 'Leaflet Map Editor'
 type: module
-description: 'Leaflet Map Editor'
-core_version_requirement: ^9 || ^10 || ^11
+description: 'Display and edit GeoJSON files on a Leaflet map, with save and revision history.'
+core_version_requirement: ^10.2 || ^11
 package: 'Custom'
+configure: leaflet_edit.settings
 dependencies:
-  - leaflet (>=10.2.0)
-  - fontawesome
-  - geojsonfile_field
-  - geophp
-  - jquery_ui_selectmenu
-  - jquery_ui_dialog
+  - drupal:leaflet
+  - drupal:node
+  - drupal:user
+  - drupal:options
+  - drupal:text
+  - geofield:geofield
+  - geophp:geophp
+  - geofile_field:geofile_field

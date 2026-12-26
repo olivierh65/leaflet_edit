@@ -1,0 +1,12 @@
+uuid: a6cfae4a-ea8f-4f48-94a3-5910bb4a341a
+langcode: en
+status: true
+dependencies:
+  module:
+    - leaflet_edit
+id: leaflet_editor_configure
+label: 'Leaflet Editor Configure'
+weight: 1
+is_admin: false
+permissions:
+  - 'administer leaflet edit'

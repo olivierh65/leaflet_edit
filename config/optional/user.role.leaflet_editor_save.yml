@@ -1,0 +1,12 @@
+uuid: 93c7eb7a-d60d-4b81-87aa-5bf4389034d5
+langcode: en
+status: true
+dependencies:
+  module:
+    - leaflet_edit
+id: leaflet_editor_save
+label: 'Leaflet Editor Save'
+weight: 4
+is_admin: false
+permissions:
+  - 'save leaflet tracks'
