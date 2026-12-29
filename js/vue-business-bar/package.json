@@ -1,0 +1,17 @@
+{
+  "name": "leaflet-edit-vue-business-bar",
+  "version": "0.1.0",
+  "description": "Vue.js POC for the Leaflet Edit business bar",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build"
+  },
+  "dependencies": {
+    "vue": "^3.5.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.0",
+    "vite": "^7.0.0"
+  }
+}

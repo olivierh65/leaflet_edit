@@ -81,6 +81,7 @@
     try {
       map.lMap.leafletEdit = map.lMap.leafletEdit || {};
       map.lMap.leafletEdit.toolsEnabled = enabledTools;
+      map.lMap.leafletEdit.vueBusinessBar = !!editSettings.vue_business_bar;
     } catch (err) {}
     // Dismiss du menu contextuel : fermeture au clic hors menu, au zoom
     // et à Échap + états des entrées. Branché UNE fois par carte (les

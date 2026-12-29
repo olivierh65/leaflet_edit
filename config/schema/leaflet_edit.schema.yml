@@ -39,6 +39,9 @@ leaflet_edit.settings:
       type: mapping
       label: 'Geoman options'
       mapping: {  }
+    vue_business_bar:
+      type: boolean
+      label: 'Use the Vue.js business bar (POC)'
 
 # Formatter settings are stored in entity view displays, but documenting the
 # shape here helps validation and translation UIs.

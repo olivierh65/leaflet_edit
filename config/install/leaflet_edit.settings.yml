@@ -19,3 +19,4 @@ geoman_options:
   customControls: customControls
 locatecontrol_control: false
 locatecontrol_position: topleft
+vue_business_bar: false

@@ -643,6 +643,9 @@ class LeafletEditFormatter extends LeafletDefaultFormatter {
     }
     $map['leaflet_edit_tools'] = $enabledTools;
     $settings['leaflet_edit']['tools_enabled'] = $enabledTools;
+    $vueBusinessBar = (bool) (\Drupal::config('leaflet_edit.settings')->get('vue_business_bar') ?? FALSE);
+    $map['leaflet_edit_vue_business_bar'] = $vueBusinessBar;
+    $settings['leaflet_edit']['vue_business_bar'] = $vueBusinessBar;
     $this->setAdditionalMapOptions($map, $settings);
 
     $features = [];
@@ -721,6 +724,7 @@ class LeafletEditFormatter extends LeafletDefaultFormatter {
     // Map definitions depend on hook_leaflet_map_info() implementations and
     // on leaflet_more_maps custom maps config: bust render cache on change.
     $cacheTags[] = 'config:leaflet_more_maps.settings';
+    $cacheTags[] = 'config:leaflet_edit.settings';
     $build['#cache'] = [
       'tags' => array_unique($cacheTags),
       'contexts' => ['user.permissions', 'languages', 'session'],

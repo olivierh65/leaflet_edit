@@ -42,6 +42,12 @@ class SettingsForm extends ConfigFormBase {
       '#open' => TRUE,
       '#weight' => 2,
     ];
+    $form['plugins']['vue_business_bar'] = [
+      '#type' => 'checkbox',
+      '#title' => $this->t('Use the Vue.js business bar (POC)'),
+      '#description' => $this->t('Replaces the cascadeButtons business bar by the Vue.js component. Keep unchecked to use the legacy bar.'),
+      '#default_value' => $config->get('vue_business_bar') ?? FALSE,
+    ];
     $form['plugins']['feature_control'] = [
       '#type' => 'details',
       '#title' => $this->t('Feature Control Settings'),
@@ -166,6 +172,7 @@ class SettingsForm extends ConfigFormBase {
       ->set('geoman_control', (bool) $form_state->getValue('geoman_control'))
       ->set('geoman_position', $form_state->getValue('geoman_position'))
       ->set('geoman_options', array_filter((array) $form_state->getValue('geoman_options')))
+      ->set('vue_business_bar', (bool) $form_state->getValue('vue_business_bar'))
       ->save();
 
     parent::submitForm($form, $form_state);

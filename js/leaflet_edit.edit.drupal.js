@@ -1386,6 +1386,82 @@ function addBusinessBar() {
     map.lMap._controlCorners.topcenter = corner;
   }
 
+  // POC : barre metier rendue par Vue si le reglage global est actif et
+  // que le bundle IIFE est charge. Sinon on conserve cascadeButtons.
+  var useVueBar = !!(
+    map.lMap.leafletEdit &&
+    map.lMap.leafletEdit.vueBusinessBar &&
+    window.LeafletEditVueBusinessBar &&
+    typeof window.LeafletEditVueBusinessBar.mount === "function"
+  );
+  if (useVueBar) {
+    var commands = {};
+    var vueGroups = buttons.map(function (group, groupIndex) {
+      return {
+        id: "group-" + groupIndex,
+        icon: group.icon,
+        title: group.title,
+        items: (group.items || []).map(function (item, itemIndex) {
+          var id = "action-" + groupIndex + "-" + itemIndex;
+          if (typeof item.command === "function") {
+            commands[id] = item.command;
+          }
+          return {
+            id: id,
+            icon: item.icon,
+            title: item.title,
+          };
+        }),
+      };
+    });
+    var VueBusinessBarControl = L.Control.extend({
+      options: { position: "topcenter" },
+      onAdd: function (lmap) {
+        var container = L.DomUtil.create(
+          "div",
+          "leaflet-control leaflet-control-businessBar-vue"
+        );
+        L.DomEvent.disableClickPropagation(container);
+        try {
+          if (typeof L.DomEvent.disableScrollPropagation === "function") {
+            L.DomEvent.disableScrollPropagation(container);
+          }
+        } catch (err) {}
+        try {
+          container.addEventListener(
+            "touchstart",
+            function (ev) {
+              ev.stopPropagation();
+            },
+            { passive: true }
+          );
+        } catch (err) {}
+        try {
+          this._vueApp = window.LeafletEditVueBusinessBar.mount(container, {
+            groups: vueGroups,
+            commands: commands,
+            map: lmap,
+          });
+        } catch (err) {
+          console.error("[leaflet_edit] Vue business bar:", err);
+        }
+        return container;
+      },
+      onRemove: function () {
+        try {
+          if (this._vueApp && typeof this._vueApp.unmount === "function") {
+            this._vueApp.unmount();
+          }
+        } catch (err) {}
+        this._vueApp = null;
+      },
+    });
+    var vueBar = new VueBusinessBarControl().addTo(map.lMap);
+    map.lMap.leafletEdit = map.lMap.leafletEdit || {};
+    map.lMap.leafletEdit.businessBar = vueBar;
+    return;
+  }
+
   var bar = L.cascadeButtons(buttons, {
     position: "topcenter",
     direction: "horizontal",

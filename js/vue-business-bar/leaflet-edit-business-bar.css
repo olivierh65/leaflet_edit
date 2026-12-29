@@ -1,0 +1,86 @@
+/* POC Vue de la barre métier Leaflet Edit.
+   Reprend le placement et l'apparence de la barre cascadeButtons historique. */
+.leaflet-control-businessBar-vue {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: flex-start;
+    gap: 4px;
+    float: none !important;
+    clear: none !important;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    pointer-events: auto;
+}
+
+.le-vue-business-bar {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 4px;
+}
+
+.le-vue-business-bar__group {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.le-vue-business-bar__menu {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.le-vue-business-bar__main,
+.le-vue-business-bar__item {
+    min-width: 34px;
+    min-height: 34px;
+    margin: 3px;
+    padding: 2px;
+    border: none;
+    border-radius: 2px;
+    background: #fff;
+    box-shadow: 0 1px 5px rgb(0 0 0 / 65%);
+    color: #333;
+    font-size: 14px;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.le-vue-business-bar__main:hover,
+.le-vue-business-bar__item:hover {
+    background: #f4f4f4;
+}
+
+.le-vue-business-bar__main.is-open {
+    box-shadow: 0 0 1px 3px #c2cb00, 0 1px 5px rgb(0 0 0 / 65%);
+}
+
+.le-vue-business-bar__icon {
+    display: inline-flex;
+    width: 17px;
+    height: 17px;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.le-vue-business-bar__icon svg {
+    width: 17px;
+    height: 17px;
+    display: block;
+    pointer-events: none;
+}
+
+@media (max-width: 768px) {
+    .le-vue-business-bar__main,
+    .le-vue-business-bar__item {
+        min-width: 38px;
+        min-height: 38px;
+    }
+}
