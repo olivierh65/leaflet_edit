@@ -29,8 +29,9 @@ trait LeafletEditSettingsFormTrait {
    *   Tool ID mapped to 'leaflet_edit/<suffix>' suffix.
    */
   public static function toolLibraryMap(): array {
-    // NOTE : 'styleeditor' volontairement absent : librairie chargée en dur
-    // par LeafletEditService (menu métier, sans bouton carte).
+    // NOTE : 'styleeditor' et 'control_window' volontairement absents :
+    // les UI métier (modales, StyleEditor, popup) sont des composants Vue
+    // embarqués dans leaflet-edit-app, plus besoin des plugins Leaflet.
     return [
       'geoman' => 'leaflet-geoman',
       'locatecontrol' => 'leaflet-locatecontrol',
@@ -39,7 +40,6 @@ trait LeafletEditSettingsFormTrait {
       'fullscreen' => 'leaflet-fullscreen',
       'ajax' => 'leaflet.ajax',
       'contextmenu' => 'leaflet-contextmenu',
-      'control_window' => 'leaflet.control-window',
       'cascadebuttons' => 'leaflet.cascadebuttons',
       'distance_markers' => 'leaflet-distance-markers',
       'geometryutil' => 'leaflet.GeometryUtil',
@@ -76,7 +76,6 @@ trait LeafletEditSettingsFormTrait {
       'fullscreen' => $this->t('Fullscreen')->render(),
       'ajax' => $this->t('leaflet.ajax')->render(),
       'contextmenu' => $this->t('Contextmenu (right-click, desktop)')->render(),
-      'control_window' => $this->t('Control.Window (modal dialogs)')->render(),
       'cascadebuttons' => $this->t('CascadeButtons (business bar)')->render(),
       'distance_markers' => $this->t('Distance markers')->render(),
       'geometryutil' => $this->t('GeometryUtil')->render(),
@@ -108,7 +107,6 @@ trait LeafletEditSettingsFormTrait {
       'fullscreen' => 'fullscreen',
       'ajax' => 'ajax',
       'contextmenu' => 'contextmenu',
-      'control_window' => 'control_window',
       'cascadebuttons' => 'cascadebuttons',
       'distance_markers' => 'distance_markers',
       'geometryutil' => 'geometryutil',

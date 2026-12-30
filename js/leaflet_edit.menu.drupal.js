@@ -1,14 +1,7 @@
-/// context menu (desktop uniquement : sur mobile, voir openTracePopup)
+/// context menu (desktop et mobile : sur mobile, tap = sélection seule,
+/// long press = popup d'actions ; clic droit = contextmenu natif).
 function evtMenuShow() {
   map.lMap.on("contextmenu.show", function refer_context_menu(e) {
-    if (isTouchDevice()) {
-      // Sur tactile, l'appui long ne doit pas ouvrir le contextmenu :
-      // le tap ouvre déjà la popup tactile.
-      if (e.contextmenu && typeof e.contextmenu.hide === "function") {
-        e.contextmenu.hide();
-      }
-      return;
-    }
     // Double appel, avec la 2eme fois relatedTarget vide !!
     if (e.contextmenu._showLocation.relatedTarget) {
       this.ref_context_menu = e.contextmenu._showLocation.relatedTarget;
@@ -75,7 +68,7 @@ function buildTraceActions(evtLike) {
   return [
     { key: "showcoord", text: "Show coordinates", iconCls: "fa-solid fa-location-dot", enabled: !!layer, callback: showCoordinates },
     { key: "editlayer", text: editing ? "Finish edit" : "Edit layer", iconCls: "fa-regular fa-pen-to-square", enabled: !!layer && leafletEditCan("edit") && toolOn("leaflet-geoman"), callback: editing ? finEditLayer : editLayer },
-    { key: "filedetail", text: "Détail fichier (nom + style)", iconCls: "fa-regular fa-folder-open", enabled: !!layer && leafletEditCan("edit") && toolOn("leaflet.control-window"), callback: openLayerFileDetail },
+    { key: "filedetail", text: "Détail fichier (nom + style)", iconCls: "fa-regular fa-folder-open", enabled: !!layer && leafletEditCan("edit"), callback: openLayerFileDetail },
     { key: "cutline", text: "Cut here", iconCls: "fa-regular fa-scissors", enabled: !!layer && leafletEditCan("edit") && toolOn("leaflet.turf"), callback: cutLine },
     { key: "joinline", text: "Join", iconCls: "fa-regular fa-link", enabled: !!layer && leafletEditCan("edit"), callback: joinLine },
     { key: "deletelay", text: "Delete", iconCls: "fa-regular fa-eraser", enabled: !!layer && leafletEditCan("edit"), callback: deleteLay },
@@ -131,18 +124,21 @@ function wireMapContextMenuDismiss(drupalLeaflet) {
 // Ouvre le détail du fichier geojson contenant la trace visée
 // (panneau nom + style par trace). Utilisé par le contextmenu et la popup.
 function openLayerFileDetail(e) {
-  var fid = 0;
-  try {
-    var layer = e && e.relatedTarget ? e.relatedTarget : null;
-    fid = (layer && layer.defaultOptions && layer.defaultOptions.leafletEdit.source_fid) || 0;
-  } catch (err) {}
-  if (typeof openFileDetail === "function") {
-    openFileDetail(fid);
+  var app = leafletEditCoreApp();
+  if (!app) {
+    return;
   }
+  var layer = e && e.relatedTarget ? e.relatedTarget : null;
+  if (layer) {
+    app.traceStore.setCurrent(layer);
+  }
+  app.actions.openCurrentFileDetail();
 }
-
 /// Ouvre la popup tactile (tap) avec les actions métier de la trace.
 /// Remplace le contextmenu sur mobile : 1 tap = ouvre, 1 tap = action.
+/// L'UI est rendue par le composant Vue TracePopup, déclenché par l'événement
+/// DOM leaflet-edit-trace-popup-open (la détection du geste tactile reste
+/// au niveau Leaflet : voir evtFeatureClick / leWasLongPress).
 function openTracePopup(e) {
   if (!e || !e.relatedTarget || !map || !map.lMap) {
     return;
@@ -157,45 +153,23 @@ function openTracePopup(e) {
     var opts = layer.defaultOptions && layer.defaultOptions.leafletEdit;
     if (opts && opts.description) {
       title = opts.description;
-    } else if (opts && opts.filename) {
+    }
+    else if (opts && opts.filename) {
       title = opts.filename;
     }
-  } catch (err) {}
+  }
+  catch (err) {}
 
-  var html = '<div class="leaflet-edit-trace-popup" data-leaflet-id="' + layer._leaflet_id + '">';
-  html += '<div class="leaflet-edit-trace-popup-title">' + jQuery("<div>").text(title).html() + "</div>";
-  html += '<div class="leaflet-edit-trace-popup-actions">';
-  actions.forEach(function (action) {
-    var disabled = action.enabled ? "" : " disabled";
-    var icon = action.iconCls ? '<i class="' + action.iconCls + '" aria-hidden="true"></i> ' : "";
-    html += '<button type="button" class="leaflet-edit-trace-btn" data-action="' +
-      action.key + '"' + disabled + ">" + icon + jQuery("<span>").text(action.text).html() + "</button>";
-  });
-  html += "</div></div>";
-
-  var popup = L.popup({ closeButton: true, maxWidth: 280, className: "leaflet-edit-trace-popup-wrap" })
-    .setLatLng(latlng)
-    .setContent(html)
-    .openOn(map.lMap);
-
-  // Délégation : un seul listener, compatible tactile.
-  jQuery(".leaflet-edit-trace-popup-actions .leaflet-edit-trace-btn").off("click.leafletEdit").on("click.leafletEdit", function (clickEvt) {
-    clickEvt.preventDefault();
-    clickEvt.stopPropagation();
-    var key = jQuery(this).data("action");
-    var target = actions.filter(function (a) { return a.key === key; })[0];
-    if (!target || !target.enabled) {
-      return;
+  // Événement DOM pour le composant Vue TracePopup (MapModals).
+  document.dispatchEvent(new CustomEvent("leaflet-edit-trace-popup-open", {
+    detail: {
+      layer: layer,
+      latlng: latlng,
+      title: title,
+      actions: actions,
     }
-    map.lMap.closePopup(popup);
-    try {
-      target.callback(evtLike);
-    } catch (err) {
-      console.error("[leaflet_edit] popup action " + key + " failed:", err);
-    }
-  });
+  }));
 }
-
 const MENU = {
   showcoord: 0,
   sep1: 1,
@@ -219,9 +193,6 @@ const MENU = {
 
 function evtContextShow(e) {
   console.log(e);
-  if (isTouchDevice()) {
-    return;
-  }
   if (!e.relatedTarget) {
     return;
   }
@@ -679,23 +650,11 @@ function isKmPointsEnabled() {
   return false;
 }
 
-// -- Édition interactive du style (plugin leaflet-styleeditor) -------------
-// Le panneau StyleEditor applique chaque réglage DIRECTEMENT sur la
-// couche (layer.setStyle) et émet 'styleeditor:changed' sur la carte à
-// chaque fois. Notre handler récupère le style de la couche, le mémorise
-// (defaultOptions.style + recapture orig_style) et marque la trace comme
-// modifiée : la sauvegarde (Save) persiste alors le style via
-// getTraceBaseStyle(), exactement comme après une édition validée.
-// Lancement : barre métier "Style interactif" ou menu contextuel (la
-// trace courante ou visée). La librairie est chargée en dur par
-// LeafletEditService (plus d'option 'styleeditor' dans la config).
-// Monte (une fois) le contrôle StyleEditor et branche le signal.
-// Usage programmatique doc : L.control.styleEditor() + enable(layer),
-// SANS addControl : aucun bouton carte n'est créé. On rejoue uniquement
-// ce que onAdd() fait d'utile pour notre version vendored : options.map
-// + createUi() (panneau + styleForm ; le controlDiv bouton reste détaché
-// du DOM, donc invisible par construction, sans CSS spécifique).
-// Point d'entrée unique = barre métier / menu contextuel.
+// -- Édition interactive du style (StyleEditor.vue) -------------
+// Le panneau StyleEditor (Vue) applique chaque réglage DIRECTEMENT sur la
+// couche (layer.setStyle) via style-session-service. Le signal est géré par
+// style-session-service ; la trace est marquée modifiée (leafletEditUpd).
+// Lancement : barre métier "Style interactif" ou menu contextuel.
 function ensureStyleEditor() {
   var app = leafletEditCoreApp();
   return (app && app.services.styleSession)

@@ -41,7 +41,7 @@ function extractPathStyle(layer) {
 }
 
 /**
- * Interactive style session (leaflet-styleeditor): snapshot/restore,
+ * Interactive style session (Vue StyleEditor): snapshot/restore,
  * live style capture on 'styleeditor:changed', confirm bar lifecycle.
  */
 export function createStyleSessionService({
@@ -73,7 +73,7 @@ export function createStyleSessionService({
       if (lid) {
         const found = Object.values(registry).find((layer) => {
           try {
-            return layer && adapters.styleEditor.stamp(layer) === lid;
+            return layer && layer._leaflet_id === lid;
           }
           catch (err2) {
             return false;
@@ -118,22 +118,14 @@ export function createStyleSessionService({
   }
 
   function ensureEditor() {
-    if (!adapters.styleEditor.available()) {
-      adapters.notifications.error(
-        "Style interactif",
-        "Librairie StyleEditor non chargée."
-      );
-      return null;
-    }
-    const ctl = adapters.styleEditor.ensure(handleChanged);
-    if (!ctl) {
-      adapters.notifications.error("Style interactif", "Librairie StyleEditor non chargée.");
-    }
-    return ctl;
+    // Aucun contrôle Leaflet styleEditor n'est plus chargé ; le StyleEditor
+    // est maintenant un composant Vue (StyleEditor.vue) monté par MapModals.
+    return null;
   }
 
   function isActive() {
-    return adapters.styleEditor.isEnabled();
+    // Aucun contrôle Leaflet n'est actif.
+    return false;
   }
 
   function showStyleConfirmBar() {
@@ -245,7 +237,8 @@ export function createStyleSessionService({
       );
     }
 
-    adapters.styleEditor.disable();
+    // Aucun contrôle Leaflet styleEditor n'est désactivé (il a été remplacé
+    // par le composant Vue StyleEditor).
     state.layer = null;
     state.snapshot = null;
     try {

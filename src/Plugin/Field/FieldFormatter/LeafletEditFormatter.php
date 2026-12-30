@@ -206,7 +206,6 @@ class LeafletEditFormatter extends LeafletDefaultFormatter {
           'fullscreen' => TRUE,
           'ajax' => TRUE,
           'contextmenu' => TRUE,
-          'control_window' => TRUE,
           'cascadebuttons' => TRUE,
           'distance_markers' => TRUE,
           'geometryutil' => TRUE,

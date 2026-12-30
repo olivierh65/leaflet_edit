@@ -66,14 +66,12 @@ export function buildBusinessBarModel({ context, toolService, actions }) {
     });
   }
   if (can("edit")) {
-    // Infos et Détail fichier ouvrent des fenêtres L.control.window.
-    if (tool("leaflet.control-window")) {
-      editItems.push({
-        icon: ICONS.info,
-        title: "Infos / Style",
-        command: () => actions.showTraceInfo(),
-      });
-    }
+    // Infos / Style (Vue modal via trace-info-service)
+    editItems.push({
+      icon: ICONS.info,
+      title: "Infos / Style",
+      command: () => actions.showTraceInfo(),
+    });
     editItems.push({
       icon: ICONS.style,
       title: "Style interactif",
@@ -81,13 +79,11 @@ export function buildBusinessBarModel({ context, toolService, actions }) {
     });
     // Détail par fichier : nom + style modifiables pour chaque trace
     // du fichier geojson contenant la trace courante.
-    if (tool("leaflet.control-window")) {
-      editItems.push({
-        icon: ICONS.file,
-        title: "Détail fichier (nom + style)",
-        command: () => actions.openCurrentFileDetail(),
-      });
-    }
+    editItems.push({
+      icon: ICONS.file,
+      title: "Détail fichier (nom + style)",
+      command: () => actions.openCurrentFileDetail(),
+    });
     if (tool("leaflet.turf")) {
       editItems.push({
         icon: ICONS.simplify,

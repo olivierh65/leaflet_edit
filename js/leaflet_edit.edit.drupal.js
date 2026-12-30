@@ -307,208 +307,6 @@ function openNewTraceDialog() {
 // -- Détail par fichier -------------------------------------------------------
 // Panneau "détail par fichier" : 1 fichier geojson = 1 groupe, avec pour
 // chaque trace le nom + le style modifiables (lien direct trace->fichier
-// via source_fid). Ouvert depuis le menu contextuel / la barre métier.
-// Le nom et le style sont persistés via POST /leaflet-edit/trace/{tid}/update.
-function openFileDetail(fid) {
-  if (typeof L.control.window !== "function") {
-    return;
-  }
-  fid = parseInt(fid, 10) || 0;
-  var fileEntry = (map.leafletEditFiles && map.leafletEditFiles[fid]) || null;
-  var filename = (fileEntry && fileEntry.filename) || ("Fichier " + fid);
-  var tids = (fileEntry && fileEntry.tids) || [];
-  // Fallback : scan du registre si l'index est incomplet.
-  if (!tids.length) {
-    Object.keys(map.leafletEditTraces || {}).forEach(function (key) {
-      var l = map.leafletEditTraces[key];
-      try {
-        var le = (l.defaultOptions && l.defaultOptions.leafletEdit) || {};
-        if ((le.source_fid || 0) === fid) {
-          tids.push(le.tid);
-        }
-      } catch (err) {}
-    });
-  }
-
-  var rowsHtml = "";
-  tids.forEach(function (tid) {
-    var layer = map.leafletEditTraces[tid];
-    if (!layer) {
-      return;
-    }
-    var le = (layer.defaultOptions && layer.defaultOptions.leafletEdit) || {};
-    // Style PROPRE (jamais le violet "sélectionné" ni l'orange "modifié") :
-    // une trace sélectionnée affiche ici son vrai style, pas son état.
-    var st = (typeof getTraceBaseStyle === "function") ? getTraceBaseStyle(layer) : (layer.options || {});
-    var label = le.description || ("Trace " + tid);
-    var color = (st.color && toHexColor(st.color)) || "#3388ff";
-    var weight = st.weight != null ? st.weight : 3;
-    var dash = st.dashArray || "";
-    // Attributs d'origine de la trace (propriétés GeoJSON hors clés _*).
-    var attrs = {};
-    try {
-      var props = (layer.feature && layer.feature.properties) || {};
-      Object.keys(props).forEach(function (k) {
-        if (k.charAt(0) !== "_") {
-          attrs[k] = props[k];
-        }
-      });
-    } catch (err) {}
-    var attrsHtml = attrsTableHtml(attrs);
-    rowsHtml +=
-      '<div class="leaflet-edit-file-row" data-tid="' + tid + '">' +
-      '<div class="leaflet-edit-file-row-head">' +
-      '<input type="text" class="leaflet-edit-file-label" value="' + escapeHtml(label) + '" maxlength="255">' +
-      '<button type="button" class="leaflet-edit-file-zoom" title="Zoomer sur la trace">⌖</button>' +
-      '<button type="button" class="leaflet-edit-file-toggle" title="Afficher / masquer">👁</button>' +
-      "</div>" +
-      '<div class="leaflet-edit-file-row-style">' +
-      '<input type="color" class="leaflet-edit-file-color" value="' + escapeHtml(color) + '" title="Couleur">' +
-      '<input type="number" class="leaflet-edit-file-weight" min="1" max="20" step="1" value="' + escapeHtml(String(weight)) + '" title="Largeur (px)">' +
-      '<select class="leaflet-edit-file-dash" title="Pointillés">' +
-      dashOption("", dash, "Continu") +
-      dashOption("10 10", dash, "Pointillés larges") +
-      dashOption("4 6", dash, "Pointillés") +
-      dashOption("1 6", dash, "Pointillés fins") +
-      dashOption("15,10,1,10", dash, "Mixte") +
-      "</select>" +
-      "</div>" +
-      attrsHtml +
-      "</div>";
-  });
-  if (!rowsHtml) {
-    rowsHtml = "<p><i>Aucune trace chargée pour ce fichier.</i></p>";
-  }
-
-  var contentHtml =
-    '<div class="leaflet-edit-file-detail">' +
-    "<p><b>" + escapeHtml(String(tids.length)) + "</b> trace(s) — " + escapeHtml(filename) + "</p>" +
-    rowsHtml +
-    "</div>";
-
-  var win = L.control.window(map.lMap, {
-    title: "Fichier : " + filename,
-    content: contentHtml,
-    modal: true,
-    visible: false,
-    position: "top",
-    prompt: {
-      buttonOK: "Appliquer",
-      buttonCancel: "Fermer",
-      callback: function () {
-        applyFileDetail(win, fid);
-      },
-    },
-  });
-  win.show();
-
-  // Boutons par ligne : zoom + afficher/masquer (sans fermer le panneau).
-  try {
-    var box = win.getContainer();
-    box.querySelectorAll(".leaflet-edit-file-row").forEach(function (row) {
-      var tid = row.getAttribute("data-tid");
-      var zoomBtn = row.querySelector(".leaflet-edit-file-zoom");
-      var toggleBtn = row.querySelector(".leaflet-edit-file-toggle");
-      if (zoomBtn) {
-        zoomBtn.addEventListener("click", function (ev) {
-          ev.preventDefault();
-          zoomToTrace(tid);
-        });
-      }
-      if (toggleBtn) {
-        toggleBtn.addEventListener("click", function (ev) {
-          ev.preventDefault();
-          toggleTraceVisibility(tid);
-        });
-      }
-    });
-  } catch (err) {}
-}
-
-// Applique les noms + styles édités dans le panneau fichier.
-// Chaque trace modifiée est persistée via updateTrace (nouvelle révision).
-function applyFileDetail(win, fid) {
-  var box = null;
-  try {
-    box = win.getContainer();
-  } catch (err) {
-    return;
-  }
-  var rows = box.querySelectorAll(".leaflet-edit-file-row");
-  if (!rows.length) {
-    return;
-  }
-  var pending = rows.length;
-  var errors = 0;
-  rows.forEach(function (row) {
-    var tid = row.getAttribute("data-tid");
-    var layer = map.leafletEditTraces[tid];
-    if (!layer) {
-      if (--pending === 0) {
-        finishFileDetail(errors);
-      }
-      return;
-    }
-    var labelEl = row.querySelector(".leaflet-edit-file-label");
-    var colorEl = row.querySelector(".leaflet-edit-file-color");
-    var weightEl = row.querySelector(".leaflet-edit-file-weight");
-    var dashEl = row.querySelector(".leaflet-edit-file-dash");
-    var newLabel = labelEl ? labelEl.value : null;
-    var newStyle = {};
-    if (colorEl && colorEl.value) {
-      newStyle.color = colorEl.value;
-    }
-    if (weightEl && weightEl.value !== "") {
-      var w = parseInt(weightEl.value, 10);
-      if (!isNaN(w) && w >= 1 && w <= 20) {
-        newStyle.weight = w;
-      }
-    }
-    if (dashEl) {
-      newStyle.dashArray = dashEl.value || null;
-    }
-    // Applique localement (style + tooltip + registre).
-    try {
-      layer.setStyle(newStyle);
-      // Le style a changé : reconstruit les flèches (nouvelle couleur).
-      if (typeof refreshArrows === "function") {
-        refreshArrows(layer);
-      }
-      layer.defaultOptions = layer.defaultOptions || {};
-      layer.defaultOptions.style = Object.assign({}, layer.defaultOptions.style || {}, newStyle);
-      layer.orig_style = undefined;
-      try {
-        delete layer.orig_style;
-      } catch (err2) {}
-      if (newLabel && newLabel !== ((layer.defaultOptions.leafletEdit || {}).description || "")) {
-        layer.defaultOptions.leafletEdit.description = newLabel;
-        try {
-          layer.unbindTooltip();
-        } catch (err3) {}
-        layer.bindTooltip(newLabel, { sticky: true });
-      }
-      refreshTraceStyle(layer);
-    } catch (err) {}
-    // Persiste (nom + style) côté serveur.
-    persistTraceLabelStyle(tid, newLabel, newStyle, function (ok) {
-      if (!ok) {
-        errors++;
-      }
-      if (--pending === 0) {
-        finishFileDetail(errors);
-      }
-    });
-  });
-}
-
-function finishFileDetail(errors) {
-  if (errors > 0) {
-    leafletEditNotify("error", "Fichier", errors + " trace(s) non sauvegardée(s).");
-  } else {
-    leafletEditNotify("success", "Fichier", "Noms + styles appliqués et sauvegardés.");
-  }
-}
-
 // Tableau HTML des attributs d'une trace (lecture seule).
 // Clés _* (métadonnées internes) déjà exclues en amont.
 function attrsTableHtml(attrs) {
@@ -1104,14 +902,12 @@ function addBusinessBar() {
     });
   }
   if (can("edit")) {
-    // Infos et Détail fichier ouvrent des fenêtres L.control.window.
-    if (tool("leaflet.control-window")) {
-      editItems.push({
-        icon: LE_ICONS.info,
-        title: "Infos / Style",
-        command: showTraceInfo,
-      });
-    }
+    // Infos / Style (Vue modal via trace-info-service)
+    editItems.push({
+      icon: LE_ICONS.info,
+      title: "Infos / Style",
+      command: showTraceInfo,
+    });
     editItems.push({
       icon: LE_ICONS.style,
       title: "Style interactif",
@@ -1119,13 +915,11 @@ function addBusinessBar() {
     });
     // Détail par fichier : nom + style modifiables pour chaque trace
     // du fichier geojson contenant la trace courante.
-    if (tool("leaflet.control-window")) {
-      editItems.push({
-        icon: LE_ICONS.file,
-        title: "Détail fichier (nom + style)",
-        command: openCurrentFileDetail,
-      });
-    }
+    editItems.push({
+      icon: LE_ICONS.file,
+      title: "Détail fichier (nom + style)",
+      command: openCurrentFileDetail,
+    });
     if (tool("leaflet.turf")) {
       editItems.push({
         icon: LE_ICONS.simplify,

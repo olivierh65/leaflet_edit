@@ -63,9 +63,9 @@ class LeafletEditService extends LeafletService {
     // settings 'tools'). Chaque clé correspond au suffixe de librairie
     // 'leaflet_edit/<clé>' déclaré dans leaflet_edit.libraries.yml.
     // 'leaflet-edit' (socle : init/menu/util/edit + CSS) est toujours chargé.
-    // 'leaflet-styleeditor' est TOUJOURS chargé aussi (usage programmatique
-    // du menu métier : L.control.styleEditor() + enable(layer), sans bouton
-    // carte) : il n'est donc plus dans la liste configurable.
+    // Les UI métier (modales, StyleEditor, popup) sont désormais des
+    // composants Vue (leaflet-edit-app) : les plugins leaflet-styleeditor
+    // et leaflet.control-window ne sont plus chargés.
     $enabledTools = $map['leaflet_edit_tools'] ?? NULL;
     $allTools = [
       'leaflet-geoman',
@@ -75,7 +75,6 @@ class LeafletEditService extends LeafletService {
       'leaflet-fullscreen',
       'leaflet.ajax',
       'leaflet-contextmenu',
-      'leaflet.control-window',
       'leaflet.cascadebuttons',
       'leaflet-distance-markers',
       'leaflet.GeometryUtil',
@@ -103,9 +102,6 @@ class LeafletEditService extends LeafletService {
       ]);
     }
     $attachedLibraries[] = 'leaflet_edit/leaflet-edit';
-    // StyleEditor : chargement systématique pour le menu métier
-    // (programmatique, sans icône carte). Voir ensureStyleEditor().
-    $attachedLibraries[] = 'leaflet_edit/leaflet-styleeditor';
     foreach ($allTools as $tool) {
       if (in_array($tool, $enabledTools, TRUE)) {
         $attachedLibraries[] = 'leaflet_edit/' . $tool;

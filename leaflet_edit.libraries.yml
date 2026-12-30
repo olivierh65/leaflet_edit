@@ -70,17 +70,6 @@ leaflet-locatecontrol:
     - leaflet/leaflet
     - core/drupalSettings
 
-leaflet-styleeditor:
-  version: 1.0
-  js:
-    js/leaflet_styleeditor/js/dist/javascript/Leaflet.StyleEditor.min.js: {}
-  css:
-    component:
-      js/leaflet_styleeditor/js/dist/css/Leaflet.StyleEditor.min.css: {}
-  dependencies:
-    - leaflet/leaflet
-    - core/drupalSettings
-
 leaflet-geojson:
   version: VERSION
   js:
@@ -171,17 +160,6 @@ leaflet.Dialog:
   css:
     component:
       js/leaflet.Dialog/Leaflet.Dialog.css: {}
-  dependencies:
-    - leaflet/leaflet
-    - core/drupalSettings
-
-leaflet.control-window:
-  version: 1.0
-  js:
-    js/leaflet-control-window/src/L.Control.Window.js: {}
-  css:
-    component:
-      js/leaflet-control-window/src/L.Control.Window.css: {}
   dependencies:
     - leaflet/leaflet
     - core/drupalSettings

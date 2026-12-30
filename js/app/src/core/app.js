@@ -16,7 +16,6 @@ import { createGeoJsonParserAdapter } from "./adapters/geojson-parser-adapter.js
 import { createTurfAdapter } from "./adapters/turf-adapter.js";
 import { createTraceRegistrationAdapter } from "./adapters/trace-registration-adapter.js";
 import { createConfirmBarAdapter } from "./adapters/confirm-bar-adapter.js";
-import { createStyleEditorAdapter } from "./adapters/style-editor-adapter.js";
 import { createToolService } from "./tool-service.js";
 import { createActionService } from "./action-service.js";
 import { createImportService } from "./import-service.js";
@@ -55,7 +54,6 @@ export function createLeafletEditApp({ mapid, map, settings }) {
   const turf = createTurfAdapter({ settings: context.settings });
   const traceRegistration = createTraceRegistrationAdapter({ context });
   const confirmBar = createConfirmBarAdapter({ lmap: context.lmap, leaflet });
-  const styleEditor = createStyleEditorAdapter({ lmap: context.lmap, leaflet });
 
   const adapters = {
     leaflet,
@@ -73,7 +71,6 @@ export function createLeafletEditApp({ mapid, map, settings }) {
     turf,
     traceRegistration,
     confirmBar,
-    styleEditor,
   };
   const traceStore = createTraceStore({ context });
   const toolService = createToolService({

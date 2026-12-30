@@ -124,7 +124,69 @@
 .btn-cancel[data-v-0f67408c] { background: #f8f9fa; color: #212529;
 }
 
-.leaflet-edit-map-modals[data-v-4bb97066] { position: fixed; inset: 0; z-index: 99999; pointer-events: none;
+.leaflet-edit-modal[data-v-294cdff4] {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100000;
 }
-.leaflet-edit-map-modals[data-v-4bb97066] > * { pointer-events: auto;
+.popup-box[data-v-294cdff4] {
+  background: #fff;
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgb(15 23 42 / 22%);
+  min-width: 260px;
+  max-width: min(340px, calc(100vw - 24px));
+  overflow: auto;
+}
+.popup-header[data-v-294cdff4] {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.6rem 1rem;
+  border-bottom: 1px solid rgb(15 23 42 / 10%);
+}
+.popup-title[data-v-294cdff4] { font-weight: 600; font-size: 1rem; color: #1f2937;
+}
+.popup-close[data-v-294cdff4] {
+  background: none;
+  border: none;
+  font-size: 1.5rem;
+  line-height: 1;
+  padding: 0 0.4rem;
+  cursor: pointer;
+}
+.popup-actions[data-v-294cdff4] { padding: 0.4rem; display: flex; flex-direction: column; gap: 0.2rem;
+}
+.popup-btn[data-v-294cdff4] {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0.6rem 0.8rem;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #1f2937;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.popup-btn i[data-v-294cdff4] { width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+}
+.popup-btn-label[data-v-294cdff4] { overflow-wrap: anywhere;
+}
+.popup-btn.disabled[data-v-294cdff4] { color: #9ca3af; cursor: not-allowed; opacity: 0.6;
+}
+.popup-btn[data-v-294cdff4]:not(.disabled):hover { background: #f1f5f9;
+}
+
+.leaflet-edit-map-modals[data-v-65274fbb] { position: fixed; inset: 0; z-index: 99999; pointer-events: none;
+}
+.leaflet-edit-map-modals[data-v-65274fbb] > * { pointer-events: auto;
 }
