@@ -1,13 +1,12 @@
 import { createApp } from "vue";
 import BusinessBar from "./BusinessBar.vue";
 import { buildBusinessBarModel } from "./model.js";
-import { createLegacyBridge } from "../../core/legacy-bridge.js";
 
 /**
  * Mounts the Vue business bar through the Leaflet adapter. The Vue
  * component receives only a model, command maps and the core event bus.
  */
-export function mountBusinessBar({ context, toolService, adapters, events, version }) {
+export function mountBusinessBar({ context, toolService, actions, adapters, events, version }) {
   const editState = context.editState();
   if (editState.businessBar) {
     try {
@@ -19,7 +18,7 @@ export function mountBusinessBar({ context, toolService, adapters, events, versi
   const model = buildBusinessBarModel({
     context,
     toolService,
-    legacy: createLegacyBridge(),
+    actions,
   });
   let vueApp = null;
 

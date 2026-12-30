@@ -2,10 +2,10 @@ import { ICONS } from "./icons.js";
 
 /**
  * Builds the business bar model from permissions, enabled tools and core
- * services. Tools call the core ToolService directly; remaining business
- * actions go through the transitional legacy bridge.
+ * services. Tools call the core ToolService directly and business actions
+ * call the core ActionService; the UI never reaches legacy globals.
  */
-export function buildBusinessBarModel({ context, toolService, legacy }) {
+export function buildBusinessBarModel({ context, toolService, actions }) {
   const can = context.can;
   const tool = context.toolEnabled;
 
@@ -14,41 +14,41 @@ export function buildBusinessBarModel({ context, toolService, legacy }) {
     fileItems.push({
       icon: ICONS.import,
       title: "Import GPX",
-      command: () => legacy.importGPX(),
+      command: () => actions.importGPX(),
     });
     fileItems.push({
       icon: ICONS.import,
       title: "Import GeoJSON",
-      command: () => legacy.importGeoJSON(),
+      command: () => actions.importGeoJSON(),
     });
   }
   if (can("save")) {
     fileItems.push({
       icon: ICONS.save,
       title: "Save (trace courante)",
-      command: () => legacy.saveCurrentTrace(),
+      command: () => actions.saveCurrentTrace(),
     });
     fileItems.push({
       icon: ICONS.saveAll,
       title: "Save (tout)",
-      command: () => legacy.saveAllTraces(),
+      command: () => actions.saveAllTraces(),
     });
   }
   if (can("exportGPX") && tool("leaflet.togpx")) {
     fileItems.push({
       icon: ICONS.export,
       title: "Export GPX",
-      command: () => legacy.exportCurrentTrace(),
+      command: () => actions.exportCurrentTrace(),
     });
     fileItems.push({
       icon: ICONS.export,
       title: "Export GPX (All)",
-      command: () => legacy.exportAllTraces(),
+      command: () => actions.exportAllTraces(),
     });
     fileItems.push({
       icon: ICONS.export,
       title: "Export GPX (All Merge)",
-      command: () => legacy.exportAllMergeTraces(),
+      command: () => actions.exportAllMergeTraces(),
     });
   }
 
@@ -57,12 +57,12 @@ export function buildBusinessBarModel({ context, toolService, legacy }) {
     editItems.push({
       icon: ICONS.newTrace,
       title: "Nouvelle trace",
-      command: () => legacy.openNewTraceDialog(),
+      command: () => actions.openNewTraceDialog(),
     });
     editItems.push({
       icon: ICONS.edit,
       title: "Editer la trace",
-      command: () => legacy.editCurrentTrace(),
+      command: () => actions.editCurrentTrace(),
     });
   }
   if (can("edit")) {
@@ -71,13 +71,13 @@ export function buildBusinessBarModel({ context, toolService, legacy }) {
       editItems.push({
         icon: ICONS.info,
         title: "Infos / Style",
-        command: () => legacy.showTraceInfo(),
+        command: () => actions.showTraceInfo(),
       });
     }
     editItems.push({
       icon: ICONS.style,
       title: "Style interactif",
-      command: () => legacy.editStyleInteractive(),
+      command: () => actions.editStyleInteractive(),
     });
     // Détail par fichier : nom + style modifiables pour chaque trace
     // du fichier geojson contenant la trace courante.
@@ -85,20 +85,20 @@ export function buildBusinessBarModel({ context, toolService, legacy }) {
       editItems.push({
         icon: ICONS.file,
         title: "Détail fichier (nom + style)",
-        command: () => legacy.openCurrentFileDetail(),
+        command: () => actions.openCurrentFileDetail(),
       });
     }
     if (tool("leaflet.turf")) {
       editItems.push({
         icon: ICONS.simplify,
         title: "Simplifier",
-        command: () => legacy.simplifyCurrentTrace(),
+        command: () => actions.simplifyCurrentTrace(),
       });
     }
     editItems.push({
       icon: ICONS.delete,
       title: "Supprimer",
-      command: () => legacy.deleteCurrentTrace(),
+      command: () => actions.deleteCurrentTrace(),
     });
   }
 

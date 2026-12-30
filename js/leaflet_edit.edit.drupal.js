@@ -70,114 +70,63 @@ var LE_ICONS = {
   style: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>'
 };
 
-// -- Actions "Fichier" globales -------------------------------------------
+// -- Actions globales : délégation à la couche core -------------------------
+// Les wrappers historiques restent exposés pour la barre legacy et les
+// éventuels appelants globaux ; l'orchestration vit dans core/action-service.js.
+function leafletEditCoreActions() {
+  try {
+    var app = (typeof leafletEditCoreApp === "function") ? leafletEditCoreApp() : null;
+    return (app && app.actions) || null;
+  } catch (err) {
+    return null;
+  }
+}
+
+function runCoreAction(name) {
+  var actions = leafletEditCoreActions();
+  if (actions && typeof actions[name] === "function") {
+    return actions[name]();
+  }
+  console.warn("[leaflet_edit][actions] Action core indisponible: " + name);
+  return false;
+}
+
 function importFileGlobal(fileType) {
   return function () {
-    // readLocalFile(e, button_name, file_type) : button_name optionnel.
-    readLocalFile(null, null, fileType);
+    return runCoreAction(fileType === "GeoJSON" ? "importGeoJSON" : "importGPX");
   };
 }
 
 function saveCurrentTrace() {
-  var cur = getCurrentTrace();
-  if (!cur) {
-    map.lMap.notification.warning(
-      "Save",
-      "Aucune trace a sauvegarder. Touchez d'abord une trace."
-    );
-    return;
-  }
-  saveEntity({ relatedTarget: cur, latlng: null });
+  return runCoreAction("saveCurrentTrace");
 }
 
 function saveAllTraces() {
-  // Sauvegarde toutes les traces modifiées (1 appel par trace).
-  var updated = [];
-  try {
-    updated = anyUpdated();
-  } catch (err) {}
-  if (!updated.length) {
-    map.lMap.notification.info("Save", "Aucune modification a sauvegarder.");
-    return;
-  }
-  updated.forEach(function (layer) {
-    if (layer) {
-      saveEntity({ relatedTarget: layer, latlng: null });
-    }
-  });
+  return runCoreAction("saveAllTraces");
 }
 
 function exportCurrentTrace() {
-  var cur = getCurrentTrace();
-  if (!cur) {
-    map.lMap.notification.warning(
-      "Export GPX",
-      "Touchez d'abord une trace sur la carte."
-    );
-    return;
-  }
-  exportGPX({ relatedTarget: cur, latlng: null });
+  return runCoreAction("exportCurrentTrace");
 }
 
 function exportAllTraces() {
-  var cur = getCurrentTrace();
-  if (!cur) {
-    map.lMap.notification.warning(
-      "Export GPX",
-      "Touchez d'abord une trace sur la carte."
-    );
-    return;
-  }
-  exportGPXAll({ relatedTarget: cur, latlng: null });
+  return runCoreAction("exportAllTraces");
 }
 
 function exportAllMergeTraces() {
-  var cur = getCurrentTrace();
-  if (!cur) {
-    map.lMap.notification.warning(
-      "Export GPX",
-      "Touchez d'abord une trace sur la carte."
-    );
-    return;
-  }
-  exportGPXAllMerge({ relatedTarget: cur, latlng: null });
+  return runCoreAction("exportAllMergeTraces");
 }
 
-// -- Actions "Edition" globales --------------------------------------------
 function editCurrentTrace() {
-  var cur = getCurrentTrace();
-  if (!cur) {
-    map.lMap.notification.warning(
-      "Edit",
-      "Touchez d'abord une trace sur la carte."
-    );
-    return;
-  }
-  editLayer({ relatedTarget: cur, latlng: null });
+  return runCoreAction("editCurrentTrace");
 }
 
 function simplifyCurrentTrace() {
-  var cur = getCurrentTrace();
-  if (!cur) {
-    map.lMap.notification.warning(
-      "Simplify",
-      "Touchez d'abord une trace sur la carte."
-    );
-    return;
-  }
-  simplify({ relatedTarget: cur, latlng: null });
+  return runCoreAction("simplifyCurrentTrace");
 }
 
 function deleteCurrentTrace() {
-  var cur = getCurrentTrace();
-  if (!cur) {
-    map.lMap.notification.warning(
-      "Delete",
-      "Touchez d'abord une trace sur la carte."
-    );
-    return;
-  }
-  deleteLay({ relatedTarget: cur, latlng: null });
+  return runCoreAction("deleteCurrentTrace");
 }
 
 // -- Création d'une nouvelle trace ------------------------------------------
@@ -699,27 +648,17 @@ function syncPanelCheckbox(layer) {
 
 // Ouvre le détail du fichier de la trace courante (barre métier).
 function openCurrentFileDetail() {
-  var cur = getCurrentTrace();
-  if (!cur) {
-    map.lMap.notification.warning(
-      "Fichier",
-      "Touchez d'abord une trace sur la carte."
-    );
-    return;
-  }
-  var fid = 0;
-  try {
-    fid = (cur.defaultOptions && cur.defaultOptions.leafletEdit.source_fid) || 0;
-  } catch (err) {}
-  openFileDetail(fid);
+  return runCoreAction("openCurrentFileDetail");
 }
 
 // -- Infos + style de la trace courante --------------------------------------
 // Fenêtre modale : type, nb de points, longueur, état + édition du style
 // (couleur, épaisseur, pointillés). Toute modification de style marque
 // la trace comme modifiée (setUpdated) pour le save ultérieur.
-function showTraceInfo() {
-  var cur = getCurrentTrace();
+function showTraceInfo(e) {
+  var cur = (e && e.relatedTarget && typeof e.relatedTarget.toGeoJSON === "function")
+    ? e.relatedTarget
+    : getCurrentTrace();
   if (!cur) {
     map.lMap.notification.warning(
       "Infos",

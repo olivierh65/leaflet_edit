@@ -44,6 +44,7 @@ export function mountBusinessBar(mapid) {
   return mountBusinessBarUi({
     context: app.context,
     toolService: app.toolService,
+    actions: app.actions,
     adapters: app.adapters,
     events: app.events,
     version,

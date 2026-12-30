@@ -102,12 +102,26 @@ var LeafletEditApp = (function(exports) {
     function get(tid) {
       return registry()[tid] || null;
     }
+    function selected() {
+      return list().filter((layer) => !!(layer && layer.leafletEditSel));
+    }
+    function updated() {
+      return list().filter((layer) => !!(layer && layer.leafletEditUpd));
+    }
     function current() {
       try {
         const state = context.lmap.leafletEdit || {};
         const cur = state.currentTrace;
         if (cur && context.lmap.hasLayer(cur)) {
           return cur;
+        }
+        const sel = selected();
+        if (sel.length) {
+          return sel[0];
+        }
+        const upd = updated();
+        if (upd.length) {
+          return upd[0];
         }
       } catch (err) {
       }
@@ -116,7 +130,7 @@ var LeafletEditApp = (function(exports) {
     function setCurrent(layer) {
       context.editState().currentTrace = layer || null;
     }
-    return { list, each, get, current, setCurrent };
+    return { list, each, get, selected, updated, current, setCurrent };
   }
   function getLeaflet() {
     if (typeof window !== "undefined" && window.L) {
@@ -688,6 +702,49 @@ var LeafletEditApp = (function(exports) {
     }
     return { start, getOrCreateControl };
   }
+  function createFilePickerAdapter() {
+    function pickTextFile({ accept = ".GPX", onLoaded } = {}) {
+      return new Promise((resolve, reject) => {
+        if (typeof document === "undefined") {
+          reject(new Error("DOM indisponible"));
+          return;
+        }
+        const previous = document.getElementById("leaflet_edit-file-input");
+        if (previous) {
+          previous.remove();
+        }
+        const input = document.createElement("input");
+        input.setAttribute("type", "file");
+        input.setAttribute("id", "leaflet_edit-file-input");
+        input.setAttribute("accept", accept);
+        input.style.display = "none";
+        document.body.appendChild(input);
+        input.addEventListener("change", () => {
+          const file = input.files && input.files[0];
+          input.remove();
+          if (!file) {
+            resolve(null);
+            return;
+          }
+          const reader = new FileReader();
+          reader.onload = () => {
+            try {
+              if (typeof onLoaded === "function") {
+                onLoaded(reader.result, file);
+              }
+              resolve(file);
+            } catch (err) {
+              reject(err);
+            }
+          };
+          reader.onerror = () => reject(reader.error || new Error("Lecture du fichier impossible"));
+          reader.readAsText(file);
+        }, { once: true });
+        input.click();
+      });
+    }
+    return { pickTextFile };
+  }
   function createToolService({ context, traceStore, adapters, events }) {
     const state = {
       arrows: false,
@@ -812,6 +869,235 @@ var LeafletEditApp = (function(exports) {
       locateMe
     };
   }
+  function createActionService({ context, traceStore, adapters, events, operations }) {
+    function requireCurrent(title, message) {
+      const current = traceStore.current();
+      if (!current) {
+        adapters.notifications.warning(title, message);
+        return null;
+      }
+      return current;
+    }
+    async function importFile(fileType) {
+      try {
+        const file = await adapters.filePicker.pickTextFile({
+          accept: "." + fileType,
+          onLoaded: (contents, selectedFile) => {
+            operations.importTrack(contents, selectedFile);
+          }
+        });
+        if (file) {
+          events.emit("action:executed", { action: "import", fileType });
+        }
+        return !!file;
+      } catch (err) {
+        console.error("[leaflet_edit][actions] import " + fileType + ":", err);
+        adapters.notifications.error(
+          "Import",
+          "Import " + fileType + " impossible : " + (err && err.message || "?")
+        );
+        return false;
+      }
+    }
+    function importGPX() {
+      return importFile("GPX");
+    }
+    function importGeoJSON() {
+      return importFile("GeoJSON");
+    }
+    function saveCurrentTrace() {
+      const current = requireCurrent(
+        "Save",
+        "Aucune trace a sauvegarder. Touchez d'abord une trace."
+      );
+      if (!current) {
+        return false;
+      }
+      operations.saveTrace(current);
+      events.emit("action:executed", { action: "save", layer: current });
+      return true;
+    }
+    function saveAllTraces() {
+      const updated = traceStore.updated();
+      if (!updated.length) {
+        adapters.notifications.info("Save", "Aucune modification a sauvegarder.");
+        return false;
+      }
+      updated.forEach((layer) => {
+        if (layer) {
+          operations.saveTrace(layer);
+        }
+      });
+      events.emit("action:executed", { action: "save-all", count: updated.length });
+      return true;
+    }
+    function exportCurrentTrace() {
+      const current = requireCurrent(
+        "Export GPX",
+        "Touchez d'abord une trace sur la carte."
+      );
+      if (!current) {
+        return false;
+      }
+      operations.exportTrace(current);
+      events.emit("action:executed", { action: "export", layer: current });
+      return true;
+    }
+    function exportAllTraces() {
+      const current = requireCurrent(
+        "Export GPX",
+        "Touchez d'abord une trace sur la carte."
+      );
+      if (!current) {
+        return false;
+      }
+      operations.exportTracesSameFile(current);
+      events.emit("action:executed", { action: "export-all", layer: current });
+      return true;
+    }
+    function exportAllMergeTraces() {
+      const current = requireCurrent(
+        "Export GPX",
+        "Touchez d'abord une trace sur la carte."
+      );
+      if (!current) {
+        return false;
+      }
+      operations.exportTracesMerge(current);
+      events.emit("action:executed", { action: "export-all-merge", layer: current });
+      return true;
+    }
+    function openNewTraceDialog() {
+      operations.openNewTraceDialog();
+      events.emit("action:executed", { action: "new-trace" });
+      return true;
+    }
+    function editCurrentTrace() {
+      const current = requireCurrent(
+        "Edit",
+        "Touchez d'abord une trace sur la carte."
+      );
+      if (!current) {
+        return false;
+      }
+      operations.editTrace(current);
+      events.emit("action:executed", { action: "edit", layer: current });
+      return true;
+    }
+    function simplifyCurrentTrace() {
+      const current = requireCurrent(
+        "Simplify",
+        "Touchez d'abord une trace sur la carte."
+      );
+      if (!current) {
+        return false;
+      }
+      operations.simplifyTrace(current);
+      events.emit("action:executed", { action: "simplify", layer: current });
+      return true;
+    }
+    function deleteCurrentTrace() {
+      const current = requireCurrent(
+        "Delete",
+        "Touchez d'abord une trace sur la carte."
+      );
+      if (!current) {
+        return false;
+      }
+      operations.deleteTrace(current);
+      events.emit("action:executed", { action: "delete", layer: current });
+      return true;
+    }
+    function editStyleInteractive() {
+      if (operations.isStyleEditorActive()) {
+        operations.finishStyleSession(true);
+        events.emit("action:executed", { action: "style-finish" });
+        return true;
+      }
+      const current = requireCurrent(
+        "Style interactif",
+        "Touchez d'abord une trace sur la carte."
+      );
+      if (!current) {
+        return false;
+      }
+      operations.editStyle(current);
+      events.emit("action:executed", { action: "style", layer: current });
+      return true;
+    }
+    function showTraceInfo() {
+      const current = requireCurrent(
+        "Infos",
+        "Touchez d'abord une trace sur la carte."
+      );
+      if (!current) {
+        return false;
+      }
+      operations.showTraceInfo(current);
+      events.emit("action:executed", { action: "info", layer: current });
+      return true;
+    }
+    function openCurrentFileDetail() {
+      const current = requireCurrent(
+        "Fichier",
+        "Touchez d'abord une trace sur la carte."
+      );
+      if (!current) {
+        return false;
+      }
+      let fid = 0;
+      try {
+        const le = current.defaultOptions && current.defaultOptions.leafletEdit || current.options && current.options.leafletEdit || {};
+        fid = le.source_fid || 0;
+      } catch (err) {
+      }
+      operations.openFileDetail(fid);
+      events.emit("action:executed", { action: "file-detail", layer: current, fid });
+      return true;
+    }
+    return {
+      importFile,
+      importGPX,
+      importGeoJSON,
+      saveCurrentTrace,
+      saveAllTraces,
+      exportCurrentTrace,
+      exportAllTraces,
+      exportAllMergeTraces,
+      openNewTraceDialog,
+      editCurrentTrace,
+      simplifyCurrentTrace,
+      deleteCurrentTrace,
+      editStyleInteractive,
+      showTraceInfo,
+      openCurrentFileDetail
+    };
+  }
+  function createLegacyOperations() {
+    function callGlobal(name, ...args) {
+      const fn = typeof window !== "undefined" && typeof window[name] === "function" ? window[name] : null;
+      if (!fn) {
+        throw new Error("[leaflet_edit][operations] Opération legacy introuvable: " + name);
+      }
+      return fn(...args);
+    }
+    return {
+      importTrack: (contents, file) => callGlobal("importTrack", contents, file),
+      saveTrace: (layer) => callGlobal("saveEntity", { relatedTarget: layer, latlng: null }),
+      exportTrace: (layer) => callGlobal("exportGPX", { relatedTarget: layer, latlng: null }),
+      exportTracesSameFile: (layer) => callGlobal("exportGPXAll", { relatedTarget: layer, latlng: null }),
+      exportTracesMerge: (layer) => callGlobal("exportGPXAllMerge", { relatedTarget: layer, latlng: null }),
+      editTrace: (layer) => callGlobal("editLayer", { relatedTarget: layer, latlng: null }),
+      simplifyTrace: (layer) => callGlobal("simplify", { relatedTarget: layer, latlng: null }),
+      deleteTrace: (layer) => callGlobal("deleteLay", { relatedTarget: layer, latlng: null }),
+      openNewTraceDialog: () => callGlobal("openNewTraceDialog"),
+      showTraceInfo: (layer) => callGlobal("showTraceInfo", { relatedTarget: layer, latlng: null }),
+      editStyle: (layer) => callGlobal("editStyleInteractive", { relatedTarget: layer, latlng: null }),
+      openFileDetail: (fid) => callGlobal("openFileDetail", fid),
+      isStyleEditorActive: () => callGlobal("isStyleEditorActive"),
+      finishStyleSession: (commit) => callGlobal("finishStyleSession", commit)
+    };
+  }
   function createLeafletEditApp({ mapid, map, settings }) {
     const events = createEventBus();
     const context = createMapContext({ mapid, map, settings });
@@ -826,6 +1112,7 @@ var LeafletEditApp = (function(exports) {
       leaflet,
       notifications
     });
+    const filePicker = createFilePickerAdapter();
     const adapters = {
       leaflet,
       notifications,
@@ -833,7 +1120,8 @@ var LeafletEditApp = (function(exports) {
       arrowheads,
       distanceMarkers,
       fullscreen,
-      locate
+      locate,
+      filePicker
     };
     const traceStore = createTraceStore({ context });
     const toolService = createToolService({
@@ -841,6 +1129,14 @@ var LeafletEditApp = (function(exports) {
       traceStore,
       adapters,
       events
+    });
+    const operations = createLegacyOperations();
+    const actions = createActionService({
+      context,
+      traceStore,
+      adapters,
+      events,
+      operations
     });
     leaflet.onMapInteraction(() => events.emit("map:interaction"));
     return {
@@ -852,6 +1148,8 @@ var LeafletEditApp = (function(exports) {
       adapters,
       traceStore,
       toolService,
+      actions,
+      operations,
       leaflet,
       geoman,
       notifications,
@@ -7761,7 +8059,7 @@ var LeafletEditApp = (function(exports) {
     newTrace: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>',
     style: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>'
   };
-  function buildBusinessBarModel({ context, toolService, legacy }) {
+  function buildBusinessBarModel({ context, toolService, actions }) {
     const can = context.can;
     const tool = context.toolEnabled;
     const fileItems = [];
@@ -7769,41 +8067,41 @@ var LeafletEditApp = (function(exports) {
       fileItems.push({
         icon: ICONS.import,
         title: "Import GPX",
-        command: () => legacy.importGPX()
+        command: () => actions.importGPX()
       });
       fileItems.push({
         icon: ICONS.import,
         title: "Import GeoJSON",
-        command: () => legacy.importGeoJSON()
+        command: () => actions.importGeoJSON()
       });
     }
     if (can("save")) {
       fileItems.push({
         icon: ICONS.save,
         title: "Save (trace courante)",
-        command: () => legacy.saveCurrentTrace()
+        command: () => actions.saveCurrentTrace()
       });
       fileItems.push({
         icon: ICONS.saveAll,
         title: "Save (tout)",
-        command: () => legacy.saveAllTraces()
+        command: () => actions.saveAllTraces()
       });
     }
     if (can("exportGPX") && tool("leaflet.togpx")) {
       fileItems.push({
         icon: ICONS.export,
         title: "Export GPX",
-        command: () => legacy.exportCurrentTrace()
+        command: () => actions.exportCurrentTrace()
       });
       fileItems.push({
         icon: ICONS.export,
         title: "Export GPX (All)",
-        command: () => legacy.exportAllTraces()
+        command: () => actions.exportAllTraces()
       });
       fileItems.push({
         icon: ICONS.export,
         title: "Export GPX (All Merge)",
-        command: () => legacy.exportAllMergeTraces()
+        command: () => actions.exportAllMergeTraces()
       });
     }
     const editItems = [];
@@ -7811,12 +8109,12 @@ var LeafletEditApp = (function(exports) {
       editItems.push({
         icon: ICONS.newTrace,
         title: "Nouvelle trace",
-        command: () => legacy.openNewTraceDialog()
+        command: () => actions.openNewTraceDialog()
       });
       editItems.push({
         icon: ICONS.edit,
         title: "Editer la trace",
-        command: () => legacy.editCurrentTrace()
+        command: () => actions.editCurrentTrace()
       });
     }
     if (can("edit")) {
@@ -7824,32 +8122,32 @@ var LeafletEditApp = (function(exports) {
         editItems.push({
           icon: ICONS.info,
           title: "Infos / Style",
-          command: () => legacy.showTraceInfo()
+          command: () => actions.showTraceInfo()
         });
       }
       editItems.push({
         icon: ICONS.style,
         title: "Style interactif",
-        command: () => legacy.editStyleInteractive()
+        command: () => actions.editStyleInteractive()
       });
       if (tool("leaflet.control-window")) {
         editItems.push({
           icon: ICONS.file,
           title: "Détail fichier (nom + style)",
-          command: () => legacy.openCurrentFileDetail()
+          command: () => actions.openCurrentFileDetail()
         });
       }
       if (tool("leaflet.turf")) {
         editItems.push({
           icon: ICONS.simplify,
           title: "Simplifier",
-          command: () => legacy.simplifyCurrentTrace()
+          command: () => actions.simplifyCurrentTrace()
         });
       }
       editItems.push({
         icon: ICONS.delete,
         title: "Supprimer",
-        command: () => legacy.deleteCurrentTrace()
+        command: () => actions.deleteCurrentTrace()
       });
     }
     const toolsItems = [];
@@ -7940,39 +8238,7 @@ var LeafletEditApp = (function(exports) {
     }));
     return { groups: vueGroups, commands, activeChecks };
   }
-  function createLegacyBridge() {
-    function callGlobal(name, ...args) {
-      const fn = typeof window !== "undefined" && typeof window[name] === "function" ? window[name] : null;
-      if (!fn) {
-        throw new Error("[leaflet_edit][bridge] Commande legacy introuvable: " + name);
-      }
-      return fn(...args);
-    }
-    function callFactory(name, ...args) {
-      const command = callGlobal(name, ...args);
-      if (typeof command === "function") {
-        return command();
-      }
-      return command;
-    }
-    return {
-      importGPX: () => callFactory("importFileGlobal", "GPX"),
-      importGeoJSON: () => callFactory("importFileGlobal", "GeoJSON"),
-      saveCurrentTrace: () => callGlobal("saveCurrentTrace"),
-      saveAllTraces: () => callGlobal("saveAllTraces"),
-      exportCurrentTrace: () => callGlobal("exportCurrentTrace"),
-      exportAllTraces: () => callGlobal("exportAllTraces"),
-      exportAllMergeTraces: () => callGlobal("exportAllMergeTraces"),
-      openNewTraceDialog: () => callGlobal("openNewTraceDialog"),
-      editCurrentTrace: () => callGlobal("editCurrentTrace"),
-      showTraceInfo: () => callGlobal("showTraceInfo"),
-      editStyleInteractive: () => callGlobal("editStyleInteractive"),
-      openCurrentFileDetail: () => callGlobal("openCurrentFileDetail"),
-      simplifyCurrentTrace: () => callGlobal("simplifyCurrentTrace"),
-      deleteCurrentTrace: () => callGlobal("deleteCurrentTrace")
-    };
-  }
-  function mountBusinessBar$1({ context, toolService, adapters, events, version: version2 }) {
+  function mountBusinessBar$1({ context, toolService, actions, adapters, events, version: version2 }) {
     const editState = context.editState();
     if (editState.businessBar) {
       try {
@@ -7983,7 +8249,7 @@ var LeafletEditApp = (function(exports) {
     const model = buildBusinessBarModel({
       context,
       toolService,
-      legacy: createLegacyBridge()
+      actions
     });
     let vueApp = null;
     const control = adapters.leaflet.createControlHost({
@@ -8054,6 +8320,7 @@ var LeafletEditApp = (function(exports) {
     return mountBusinessBar$1({
       context: app.context,
       toolService: app.toolService,
+      actions: app.actions,
       adapters: app.adapters,
       events: app.events,
       version

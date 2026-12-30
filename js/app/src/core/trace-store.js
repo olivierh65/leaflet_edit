@@ -30,12 +30,30 @@ export function createTraceStore({ context }) {
     return registry()[tid] || null;
   }
 
+  function selected() {
+    return list().filter((layer) => !!(layer && layer.leafletEditSel));
+  }
+
+  function updated() {
+    return list().filter((layer) => !!(layer && layer.leafletEditUpd));
+  }
+
   function current() {
     try {
       const state = context.lmap.leafletEdit || {};
       const cur = state.currentTrace;
       if (cur && context.lmap.hasLayer(cur)) {
         return cur;
+      }
+      // Fallback : première trace sélectionnée, sinon première modifiée,
+      // comme l'ancien getCurrentTrace().
+      const sel = selected();
+      if (sel.length) {
+        return sel[0];
+      }
+      const upd = updated();
+      if (upd.length) {
+        return upd[0];
       }
     }
     catch (err) {}
@@ -46,5 +64,5 @@ export function createTraceStore({ context }) {
     context.editState().currentTrace = layer || null;
   }
 
-  return { list, each, get, current, setCurrent };
+  return { list, each, get, selected, updated, current, setCurrent };
 }

@@ -8,7 +8,10 @@ import { createDistanceMarkersAdapter } from "./adapters/distance-markers-adapte
 import { createNotificationAdapter } from "./adapters/notifications-adapter.js";
 import { createFullscreenAdapter } from "./adapters/fullscreen-adapter.js";
 import { createLocateAdapter } from "./adapters/locate-adapter.js";
+import { createFilePickerAdapter } from "./adapters/file-picker-adapter.js";
 import { createToolService } from "./tool-service.js";
+import { createActionService } from "./action-service.js";
+import { createLegacyOperations } from "./operations-bridge.js";
 
 /**
  * Builds the per-map application: context, adapters, stores and services.
@@ -29,6 +32,7 @@ export function createLeafletEditApp({ mapid, map, settings }) {
     leaflet,
     notifications,
   });
+  const filePicker = createFilePickerAdapter();
 
   const adapters = {
     leaflet,
@@ -38,6 +42,7 @@ export function createLeafletEditApp({ mapid, map, settings }) {
     distanceMarkers,
     fullscreen,
     locate,
+    filePicker,
   };
   const traceStore = createTraceStore({ context });
   const toolService = createToolService({
@@ -45,6 +50,14 @@ export function createLeafletEditApp({ mapid, map, settings }) {
     traceStore,
     adapters,
     events,
+  });
+  const operations = createLegacyOperations();
+  const actions = createActionService({
+    context,
+    traceStore,
+    adapters,
+    events,
+    operations,
   });
 
   // Forward map interactions to the UI without exposing Leaflet to it.
@@ -59,6 +72,8 @@ export function createLeafletEditApp({ mapid, map, settings }) {
     adapters,
     traceStore,
     toolService,
+    actions,
+    operations,
     leaflet,
     geoman,
     notifications,
