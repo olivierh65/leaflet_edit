@@ -83,7 +83,7 @@ const props = defineProps({
     type: Object,
     default: () => ({}),
   },
-  map: {
+  bus: {
     type: Object,
     default: null,
   },
@@ -96,7 +96,6 @@ const props = defineProps({
 const rootEl = ref(null);
 const openGroup = ref(null);
 const activeTick = ref(0);
-const mapEvents = ["movestart", "zoomstart", "dragstart", "click"];
 
 function close() {
   openGroup.value = null;
@@ -172,8 +171,8 @@ onMounted(() => {
   document.addEventListener("keydown", onKeydown);
   document.addEventListener("fullscreenchange", refreshActive);
 
-  if (props.map && typeof props.map.on === "function") {
-    mapEvents.forEach((eventName) => props.map.on(eventName, close));
+  if (props.bus && typeof props.bus.on === "function") {
+    props.bus.on("map:interaction", close);
   }
 });
 
@@ -188,8 +187,8 @@ onBeforeUnmount(() => {
   document.removeEventListener("keydown", onKeydown);
   document.removeEventListener("fullscreenchange", refreshActive);
 
-  if (props.map && typeof props.map.off === "function") {
-    mapEvents.forEach((eventName) => props.map.off(eventName, close));
+  if (props.bus && typeof props.bus.off === "function") {
+    props.bus.off("map:interaction", close);
   }
 });
 </script>

@@ -14,13 +14,13 @@ leaflet-edit:
     - core/drupal
     - core/drupalSettings
 
-leaflet-edit-vue-business-bar:
-  version: 0.1
+leaflet-edit-app:
+  version: 0.2
   js:
-    js/vue-business-bar/dist/leaflet-edit-business-bar.iife.js: {}
+    js/app/dist/leaflet-edit-app.iife.js: {}
   css:
     component:
-      js/vue-business-bar/leaflet-edit-business-bar.css: {}
+      js/app/leaflet-edit-app.css: {}
   dependencies:
     - leaflet_edit/leaflet-edit
 

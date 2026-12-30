@@ -647,7 +647,7 @@ function evtFeatureTooltipopen(e) {
   // est activée dans la barre Outils (désactivée par défaut).
   // console.log(e);
   try {
-    if (map && map.lMap && map.lMap.leafletEdit && !map.lMap.leafletEdit.kmPoints) {
+    if (typeof isKmPointsEnabled === "function" && !isKmPointsEnabled()) {
       return;
     }
   } catch (err) {}
@@ -663,35 +663,20 @@ function evtFeatureTooltipclose(e) {
   }
 }
 
-// Active / coupe les points km au survol (barre Outils).
-// Quand on coupe, retire les marqueurs éventuellement affichés.
+// Active / coupe les points km au survol (barre Outils) via core.
 function setKmPointsEnabled(enabled) {
-  try {
-    map.lMap.leafletEdit = map.lMap.leafletEdit || {};
-    map.lMap.leafletEdit.kmPoints = !!enabled;
-    if (!enabled) {
-      Object.values(map.leafletEditTraces || {}).forEach(function (l) {
-        try {
-          if (l && typeof l.removeDistanceMarkers === "function") {
-            l.removeDistanceMarkers();
-          }
-        } catch (err) {}
-      });
-    }
-    leafletEditNotify(
-      "info",
-      "Points km",
-      enabled ? "Points kilométriques affichés au survol." : "Points kilométriques masqués."
-    );
-  } catch (err) {}
+  var app = leafletEditCoreApp();
+  if (app) {
+    app.toolService.setKmPointsEnabled(enabled);
+  }
 }
 
 function isKmPointsEnabled() {
-  try {
-    return !!(map && map.lMap && map.lMap.leafletEdit && map.lMap.leafletEdit.kmPoints);
-  } catch (err) {
-    return false;
+  var app = leafletEditCoreApp();
+  if (app) {
+    return app.toolService.isKmPointsEnabled();
   }
+  return false;
 }
 
 // -- Édition interactive du style (plugin leaflet-styleeditor) -------------
@@ -998,127 +983,25 @@ function onStyleEditorChanged(e) {
   layer.leafletEditUpd = true;
 }
 
-// Flèches de sens des traces (barre Outils), via leaflet-arrowheads.
-// Fallbacks kept in sync with LeafletEditFormatter::defaultSettings()
-// (used when the display predates these settings or values are invalid).
-// The effective values come from the content type configuration
-// (formatter 'Arrowheads Settings'), see getArrowsDefaults().
-var LE_ARROWS_FALLBACK = {
-  yawn: 50,
-  size: "30px",
-  frequency: "endonly",
-  fill: true,
-  contrast: true,
-};
+// Flèches de sens des traces (barre Outils), via core/adapters.
 var LE_TURF_SIMPLIFY_FALLBACK = {
   tolerance: 0.0001,
   highQuality: true,
 };
 
-// Reads the Arrowheads settings configured on the content type
-// (formatter 'Arrowheads Settings'), with safe fallbacks.
-// Parse une couleur CSS (hex #rgb/#rrggbb, rgb()/rgba(), noms courants)
-// en {r, g, b} (0-255). Retourne null si illisible.
-function parseCssColor(input) {
-  if (input === undefined || input === null) {
-    return null;
-  }
-  var s = String(input).trim().toLowerCase();
-  if (!s) {
-    return null;
-  }
-  var named = {
-    black: "#000000", white: "#ffffff", red: "#ff0000", lime: "#00ff00",
-    blue: "#0000ff", yellow: "#ffff00", cyan: "#00ffff", aqua: "#00ffff",
-    magenta: "#ff00ff", fuchsia: "#ff00ff", gray: "#808080", grey: "#808080",
-    green: "#008000", maroon: "#800000", navy: "#000080", olive: "#808000",
-    purple: "#800080", silver: "#c0c0c0", teal: "#008080", orange: "#ffa500",
-  };
-  if (named[s]) {
-    s = named[s];
-  }
-  var m = /^#([0-9a-f]{3}|[0-9a-f]{6})([0-9a-f]{2})?$/.exec(s);
-  if (m) {
-    var h = m[1];
-    if (h.length === 3) {
-      h = h.charAt(0) + h.charAt(0) + h.charAt(1) + h.charAt(1) + h.charAt(2) + h.charAt(2);
-    }
-    return {
-      r: parseInt(h.substr(0, 2), 16),
-      g: parseInt(h.substr(2, 2), 16),
-      b: parseInt(h.substr(4, 2), 16),
-    };
-  }
-  m = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})/.exec(s);
-  if (m) {
-    return { r: Math.min(255, +m[1]), g: Math.min(255, +m[2]), b: Math.min(255, +m[3]) };
-  }
-  return null;
-}
-
-// Couleur contrastée automatique (flèches de sens) : teinte
-// complémentaire de la couleur de l'entité (lisible sur la trace
-// elle-même) ; repli noir/blanc par luminance pour les gris.
-function leafletEditContrastColor(input) {
-  try {
-    var rgb = parseCssColor(input);
-    if (!rgb) {
-      return "#000000";
-    }
-    var mx = Math.max(rgb.r, rgb.g, rgb.b) / 255;
-    var mn = Math.min(rgb.r, rgb.g, rgb.b) / 255;
-    if (mx - mn < 0.12) {
-      var lum = 0.2126 * rgb.r + 0.7152 * rgb.g + 0.0722 * rgb.b;
-      return lum > 140 ? "#000000" : "#ffffff";
-    }
-    var hx = function (v) {
-      var s = Math.round(Math.max(0, Math.min(255, v))).toString(16);
-      return s.length < 2 ? "0" + s : s;
-    };
-    return "#" + hx(255 - rgb.r) + hx(255 - rgb.g) + hx(255 - rgb.b);
-  } catch (err) {
-    return "#000000";
-  }
-}
-
+// Reads the Arrowheads settings configured on the content type via core.
 function getArrowsDefaults() {
-  var out = {
-    yawn: LE_ARROWS_FALLBACK.yawn,
-    size: LE_ARROWS_FALLBACK.size,
-    frequency: LE_ARROWS_FALLBACK.frequency,
-    fill: LE_ARROWS_FALLBACK.fill,
-    contrast: LE_ARROWS_FALLBACK.contrast,
+  var app = leafletEditCoreApp();
+  if (app) {
+    return app.adapters.arrowheads.defaults();
+  }
+  return {
+    yawn: 50,
+    size: "30px",
+    frequency: "endonly",
+    fill: true,
+    contrast: true,
   };
-  try {
-    var cfg = drupalSettings[mapid] &&
-      drupalSettings[mapid].leaflet_edit &&
-      drupalSettings[mapid].leaflet_edit.arrowheads;
-    if (!cfg) {
-      return out;
-    }
-    var yawn = parseInt(cfg.yawn, 10);
-    if (!isNaN(yawn)) {
-      out.yawn = Math.min(120, Math.max(10, yawn));
-    }
-    var size = (cfg.size || "").toString().trim();
-    if (size !== "") {
-      out.size = size;
-    }
-    out.fill = !!cfg.fill;
-    // Absent des vieux displays : contraste actif (comportement effectif).
-    out.contrast = !(cfg.contrast === false || cfg.contrast === 0 || cfg.contrast === "0");
-    var mode = (cfg.frequency_mode || "endonly").toString();
-    var value = (cfg.frequency_value || "").toString().trim();
-    if (mode === "allvertices" || mode === "endonly") {
-      out.frequency = mode;
-    } else if (mode === "count") {
-      var n = parseInt(value, 10);
-      out.frequency = !isNaN(n) && n > 0 ? n : LE_ARROWS_FALLBACK.frequency;
-    } else if (mode === "distance") {
-      out.frequency = /^\d+(\.\d+)?(m|px)$/.test(value) ? value : LE_ARROWS_FALLBACK.frequency;
-    }
-  } catch (err) {}
-  return out;
 }
 
 // Reads the Turf simplify settings configured on the content type
@@ -1163,102 +1046,37 @@ function isTurfSimplifyEnabled() {
 
 // Le plugin leaflet-arrowheads est-il chargé ?
 function arrowsPluginLoaded() {
-  try {
-    return !!(
-      typeof L !== "undefined" &&
-      L.Polyline &&
-      L.Polyline.prototype &&
-      typeof L.Polyline.prototype.arrowheads === "function"
-    );
-  } catch (err) {
-    return false;
-  }
+  var app = leafletEditCoreApp();
+  return app ? app.adapters.arrowheads.pluginLoaded() : false;
 }
 
 function isArrowsEnabled() {
-  try {
-    return !!(map && map.lMap && map.lMap.leafletEdit && map.lMap.leafletEdit.arrows);
-  } catch (err) {
-    return false;
-  }
+  var app = leafletEditCoreApp();
+  return app ? app.toolService.isArrowsEnabled() : false;
 }
 
 // Retire les flèches d'une trace (sans toucher à l'état global).
 function clearArrows(layer) {
-  try {
-    if (layer && typeof layer.deleteArrowheads === "function") {
-      layer.deleteArrowheads();
-    }
-  } catch (err) {}
+  var app = leafletEditCoreApp();
+  if (app) {
+    app.toolService.clearArrows(layer);
+  }
 }
 
-// (Dé)applique les flèches à UNE trace selon l'état global. Idempotent :
-// les anciennes flèches sont retirées avant reconstruction. Sans effet
-// si le plugin est absent, la couche hors carte ou non linéaire (points).
+// (Dé)applique les flèches à UNE trace selon l'état global.
 function refreshArrows(layer) {
-  try {
-    if (!layer || typeof layer.arrowheads !== "function" || typeof layer.deleteArrowheads !== "function") {
-      return;
-    }
-    try {
-      layer.deleteArrowheads();
-    } catch (e) {}
-    if (!isArrowsEnabled() || !layer._map) {
-      return;
-    }
-    var arrowOpts = getArrowsDefaults();
-    // Flèches en couleur contrastée (vs couleur RÉELLE de l'entité, pas
-    // la surbrillance) pour rester visibles sur la trace elle-même.
-    // Désactivable par la checkbox "Contrasting arrows" des réglages.
-    if (arrowOpts.contrast) {
-      try {
-        var baseSt = (typeof getTraceBaseStyle === "function") ? getTraceBaseStyle(layer) : null;
-        var baseColor = (baseSt && baseSt.color) || (layer.options && layer.options.color) || "#3388ff";
-        var contrast = leafletEditContrastColor(baseColor);
-        arrowOpts.color = contrast;
-        arrowOpts.fillColor = contrast;
-      } catch (eColor) {}
-    }
-    layer.arrowheads(arrowOpts);
-    // arrowheads() ne fait que mémoriser les options : force le rendu
-    // immédiat (sinon visible seulement au prochain zoom/recentrage).
-    if (typeof layer._reset === "function") {
-      layer._reset();
-    }
-  } catch (err) {}
+  var app = leafletEditCoreApp();
+  if (app) {
+    app.toolService.refreshArrows(layer);
+  }
 }
 
 // Active / coupe les flèches de sens (barre Outils).
 function setArrowsEnabled(enabled) {
-  try {
-    if (enabled && !arrowsPluginLoaded()) {
-      leafletEditNotify(
-        "error",
-        "Flèches de sens",
-        "Librairie leaflet-arrowheads non chargée (outil désactivé dans la configuration)."
-      );
-      return;
-    }
-    map.lMap.leafletEdit = map.lMap.leafletEdit || {};
-    map.lMap.leafletEdit.arrows = !!enabled;
-    Object.values(map.leafletEditTraces || {}).forEach(function (l) {
-      try {
-        if (!l) {
-          return;
-        }
-        if (enabled) {
-          refreshArrows(l);
-        } else {
-          clearArrows(l);
-        }
-      } catch (err) {}
-    });
-    leafletEditNotify(
-      "info",
-      "Flèches de sens",
-      enabled ? "Flèches de sens affichées." : "Flèches de sens masquées."
-    );
-  } catch (err) {}
+  var app = leafletEditCoreApp();
+  if (app) {
+    app.toolService.setArrowsEnabled(enabled);
+  }
 }
 
 function evtFeatureVertexadded(e) {
@@ -1430,14 +1248,11 @@ function leafletEditEndpoint(key, fallback) {
 }
 
 function leafletEditNotify(type, title, message) {
-  try {
-    var n = map && map.lMap && map.lMap.notification;
-    if (n && typeof n[type] === "function") {
-      n[type](title, message);
-      return;
-    }
-  } catch (e) {}
-  // Fallback si le plugin notifications n'est pas (encore) initialisé.
+  var app = leafletEditCoreApp();
+  if (app) {
+    app.notify(type, title, message);
+    return;
+  }
   try {
     if (type === "error") {
       console.error("[leaflet_edit] " + title + ": " + message);

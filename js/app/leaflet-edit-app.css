@@ -1,5 +1,5 @@
-/* POC Vue de la barre métier Leaflet Edit.
-   Interface plus ergonomique : groupes libellés, panneau d'actions avec
+/* UI Vue de la barre métier Leaflet Edit.
+   Interface ergonomique : groupes libellés, panneau d'actions avec
    icônes + libellés, cibles tactiles confortables et fermeture clavier. */
 .leaflet-control-businessBar-vue {
     display: flex !important;

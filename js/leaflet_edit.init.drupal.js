@@ -82,7 +82,20 @@
       map.lMap.leafletEdit = map.lMap.leafletEdit || {};
       map.lMap.leafletEdit.toolsEnabled = enabledTools;
       map.lMap.leafletEdit.vueBusinessBar = !!editSettings.vue_business_bar;
-    } catch (err) {}
+      // Initialise le core (adapters Leaflet/Geoman/plugins + services)
+      // avant toute utilisation par les scripts legacy ou l'UI Vue.
+      if (window.LeafletEditApp && typeof window.LeafletEditApp.initMap === "function") {
+        window.LeafletEditApp.initMap({
+          mapid: mapid,
+          map: map,
+          settings: editSettings,
+        });
+      } else {
+        console.warn("[leaflet_edit] Bundle core js/app absent : initialisation partielle.");
+      }
+    } catch (errCore) {
+      console.error("[leaflet_edit] Initialisation du core impossible:", errCore);
+    }
     // Dismiss du menu contextuel : fermeture au clic hors menu, au zoom
     // et à Échap + états des entrées. Branché UNE fois par carte (les
     // couches sont traitées avant leur ajout à la carte et ne peuvent
@@ -138,12 +151,23 @@
       if (typeof removeGeomanEditButtons === "function") {
         removeGeomanEditButtons(map.lMap);
       }
-      // Barre métier (Fichier/Édition/Outils) en haut : sous-menus
-      // cascadeButtons, fullscreen + locate inclus. Voir edit.drupal.js.
+      // Barre métier (Fichier/Édition/Outils) en haut : UI Vue via le
+      // core si le réglage global est actif, sinon cascadeButtons legacy.
       // Ne se monte que si cascadebuttons est activé (la barre elle-même)
       // ET geoman (les actions d'édition associées).
-      if (toolEnabled("leaflet.cascadebuttons") && typeof addBusinessBar === "function") {
-        addBusinessBar();
+      if (toolEnabled("leaflet.cascadebuttons")) {
+        if (map.lMap.leafletEdit.vueBusinessBar &&
+          window.LeafletEditApp &&
+          typeof window.LeafletEditApp.mountBusinessBar === "function") {
+          window.LeafletEditApp.mountBusinessBar(mapid);
+        } else if (typeof addBusinessBar === "function") {
+          if (map.lMap.leafletEdit.vueBusinessBar) {
+            console.warn(
+              "[leaflet_edit] Barre métier : vue_business_bar actif mais core/Vue indisponible -> fallback legacy cascadeButtons"
+            );
+          }
+          addBusinessBar();
+        }
       }
 
       // Event geoman Draw

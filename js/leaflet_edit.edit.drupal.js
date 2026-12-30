@@ -1094,103 +1094,41 @@ function hideEditConfirmBar() {
 }
 
 // -- Actions "Outils" ---------------------------------------------------------
-// Bascule l'affichage des points kilométriques au survol des traces.
-// L'état est lu par evtFeatureTooltipopen (menu.drupal.js).
+// Les outils (points km, flèches, plein écran, cadrage, localisation)
+// sont désormais portés par le core (js/app/src/core/tool-service.js).
 function toggleKmPoints() {
-  var next = true;
-  try {
-    next = !isKmPointsEnabled();
-  } catch (err) {}
-  if (typeof setKmPointsEnabled === "function") {
-    setKmPointsEnabled(next);
+  var app = leafletEditCoreApp();
+  if (app) {
+    app.toolService.toggleKmPoints();
   }
 }
 
-// Bascule l'affichage des flèches de sens des traces.
-// L'état est appliqué par setArrowsEnabled (menu.drupal.js).
 function toggleArrows() {
-  var next = true;
-  try {
-    next = !isArrowsEnabled();
-  } catch (err) {}
-  if (typeof setArrowsEnabled === "function") {
-    setArrowsEnabled(next);
+  var app = leafletEditCoreApp();
+  if (app) {
+    app.toolService.toggleArrows();
   }
 }
 
 function toggleFullscreen() {
-  try {
-    if (document.fullscreenElement) {
-      document.exitFullscreen();
-    } else {
-      var el = map.lMap.getContainer();
-      if (el.requestFullscreen) {
-        el.requestFullscreen();
-      } else if (el.webkitRequestFullscreen) {
-        el.webkitRequestFullscreen();
-      }
-    }
-  } catch (err) {
-    console.error("[leaflet_edit] fullscreen:", err);
+  var app = leafletEditCoreApp();
+  if (app) {
+    app.toolService.toggleFullscreen();
   }
 }
 
 function zoomToTraces() {
-  try {
-    // Visibles d'abord, totalité en repli (ex. que des fonds désactivés).
-    var b = (map.bounds && map.bounds.isValid()) ? map.bounds : null;
-    if (!b && map.boundsAll && map.boundsAll.isValid()) {
-      b = map.boundsAll;
-    }
-    if (b) {
-      console.log("[leaflet_edit] zoomToTraces:", b.toBBoxString());
-      map.lMap.fitBounds(b);
-    } else {
-      map.lMap.notification.info("Outils", "Aucune trace a cadrer.");
-    }
-  } catch (err) {}
+  var app = leafletEditCoreApp();
+  if (app) {
+    app.toolService.zoomToTraces();
+  }
 }
 
-// Déclenche le contrôle Locate existant (créé dans init.drupal.js).
-// Si absent (désactivé en config), notifie l'utilisateur.
 function locateMe() {
-  try {
-    if (!map || !map.lMap) {
-      return;
-    }
-    map.lMap.leafletEdit = map.lMap.leafletEdit || {};
-    var locateCtrl = map.lMap.leafletEdit.locateControl;
-    if (!locateCtrl) {
-      // Créé à la demande (et une seule fois) : start() exige un contrôle
-      // rattaché à la carte (_map). Son bouton carte reste masqué par CSS
-      // (.leaflet-control-locate) : point d'entrée unique = menu métier.
-      if (typeof L === "undefined" || !L.control || typeof L.control.locate !== "function") {
-        throw new Error("locate lib missing");
-      }
-      locateCtrl = L.control.locate({
-        strings: { title: "Où suis-je ???" },
-        position: "bottomright",
-      });
-      map.lMap.addControl(locateCtrl);
-      try {
-        var el = locateCtrl.getContainer ? locateCtrl.getContainer() : null;
-        if (el) {
-          el.style.display = "none";
-        }
-      } catch (errHide) {}
-      map.lMap.leafletEdit.locateControl = locateCtrl;
-    }
-    if (locateCtrl && typeof locateCtrl.start === "function") {
-      locateCtrl.start();
-      return;
-    }
-  } catch (err) {}
-  try {
-    map.lMap.notification.warning(
-      "Outils",
-      "Localisation désactivée dans la configuration."
-    );
-  } catch (err2) {}
+  var app = leafletEditCoreApp();
+  if (app) {
+    app.toolService.locateMe();
+  }
 }
 
 // -- Construction de la barre metier ----------------------------------------
@@ -1413,107 +1351,11 @@ function addBusinessBar() {
     map.lMap._controlCorners.topcenter = corner;
   }
 
-  // POC : barre metier rendue par Vue si le reglage global est actif et
-  // que le bundle IIFE est charge. Sinon on conserve cascadeButtons.
-  var vueRequested = !!(map.lMap.leafletEdit && map.lMap.leafletEdit.vueBusinessBar);
-  var vueBundleReady = !!(
-    window.LeafletEditVueBusinessBar &&
-    typeof window.LeafletEditVueBusinessBar.mount === "function"
-  );
-  var useVueBar = !!(vueRequested && vueBundleReady);
-  if (useVueBar) {
-    var commands = {};
-    var activeChecks = {};
-    var vueGroups = buttons.map(function (group, groupIndex) {
-      return {
-        id: "group-" + groupIndex,
-        icon: group.icon,
-        title: group.title,
-        shortTitle: group.shortTitle || group.title,
-        items: (group.items || []).map(function (item, itemIndex) {
-          var id = "action-" + groupIndex + "-" + itemIndex;
-          if (typeof item.command === "function") {
-            commands[id] = item.command;
-          }
-          if (typeof item.isActive === "function") {
-            activeChecks[id] = item.isActive;
-          }
-          return {
-            id: id,
-            icon: item.icon,
-            title: item.title,
-            toggle: !!item.toggle,
-          };
-        }),
-      };
-    });
-    console.info("[leaflet_edit] Barre métier : version Vue.js utilisée", {
-      engine: "vue",
-      groups: vueGroups.length,
-      actions: Object.keys(commands).length,
-      bundleVersion: window.LeafletEditVueBusinessBar.version || "inconnue",
-    });
-    var VueBusinessBarControl = L.Control.extend({
-      options: { position: "topcenter" },
-      onAdd: function (lmap) {
-        var container = L.DomUtil.create(
-          "div",
-          "leaflet-control leaflet-control-businessBar-vue"
-        );
-        container.setAttribute("data-business-bar-engine", "vue");
-        L.DomEvent.disableClickPropagation(container);
-        try {
-          if (typeof L.DomEvent.disableScrollPropagation === "function") {
-            L.DomEvent.disableScrollPropagation(container);
-          }
-        } catch (err) {}
-        try {
-          container.addEventListener(
-            "touchstart",
-            function (ev) {
-              ev.stopPropagation();
-            },
-            { passive: true }
-          );
-        } catch (err) {}
-        try {
-          this._vueApp = window.LeafletEditVueBusinessBar.mount(container, {
-            groups: vueGroups,
-            commands: commands,
-            activeChecks: activeChecks,
-            map: lmap,
-          });
-        } catch (err) {
-          console.error("[leaflet_edit] Vue business bar:", err);
-        }
-        return container;
-      },
-      onRemove: function () {
-        try {
-          if (this._vueApp && typeof this._vueApp.unmount === "function") {
-            this._vueApp.unmount();
-          }
-        } catch (err) {}
-        this._vueApp = null;
-      },
-    });
-    var vueBar = new VueBusinessBarControl().addTo(map.lMap);
-    map.lMap.leafletEdit = map.lMap.leafletEdit || {};
-    map.lMap.leafletEdit.businessBar = vueBar;
-    map.lMap.leafletEdit.businessBarEngine = "vue";
-    return;
-  }
-
-  if (vueRequested && !vueBundleReady) {
-    console.warn(
-      "[leaflet_edit] Barre métier : vue_business_bar actif mais bundle Vue absent -> fallback legacy cascadeButtons"
-    );
-  } else {
-    console.info("[leaflet_edit] Barre métier : version legacy cascadeButtons utilisée", {
-      engine: "legacy",
-      reason: vueRequested ? "bundle Vue indisponible" : "vue_business_bar désactivé",
-    });
-  }
+  // Barre legacy cascadeButtons : la barre Vue est montée par le core
+  // (js/app/src/ui/business-bar/controller.js) quand le réglage est actif.
+  console.info("[leaflet_edit] Barre métier : version legacy cascadeButtons utilisée", {
+    engine: "legacy",
+  });
 
   var bar = L.cascadeButtons(buttons, {
     position: "topcenter",

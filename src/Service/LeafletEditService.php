@@ -111,10 +111,10 @@ class LeafletEditService extends LeafletService {
         $attachedLibraries[] = 'leaflet_edit/' . $tool;
       }
     }
-    // POC barre métier Vue : chargée uniquement si le réglage global est actif.
-    if (!empty($map['leaflet_edit_vue_business_bar'])) {
-      $attachedLibraries[] = 'leaflet_edit/leaflet-edit-vue-business-bar';
-    }
+    // Core applicatif + UI Vue : toujours chargé car le core porte désormais
+    // les services métier (outils, adapters cartographiques). Le réglage
+    // vue_business_bar ne pilote que le montage de la barre Vue.
+    $attachedLibraries[] = 'leaflet_edit/leaflet-edit-app';
 
     $mapId = $build['#map_id'];
     // Keep per-map settings namespaced by map ID to support several maps

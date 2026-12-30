@@ -1,111 +1,47 @@
-// Boutons d'édition Geoman définitivement masqués : toute l'édition
-// (edit/move/cut/remove/rotate) passe par la barre métier (appels
-// layer.pm programmatiques).
-var GEOMAN_EDIT_BUTTONS = ["editMode", "dragMode", "cutPolygon", "removalMode", "rotateMode", "editControls"];
-// Repli quand la config ne définit pas un bouton de dessin (vieilles
-// configs) : préserve le comportement visible actuel.
-var GEOMAN_DRAW_FALLBACKS = {
-  drawMarker: true,
-  drawCircleMarker: false,
-  drawPolyline: true,
-  drawRectangle: false,
-  drawPolygon: false,
-  drawCircle: false,
-  drawText: false,
-  oneBlock: true,
-  drawControls: true,
-  customControls: true,
-};
-// Lit une option Geoman de façon robuste : une clé absente valait
-// autrefois "activé" avec le test `== 0` (boutons fantômes), et une
-// valeur désactivée vaut 0 / "0" / false / "" selon les sauvegardes.
+// Accès à l'application core (adapters + services) du module.
+function leafletEditCoreApp() {
+  try {
+    if (typeof window !== "undefined" && window.LeafletEditApp &&
+      typeof window.LeafletEditApp.getApp === "function") {
+      return window.LeafletEditApp.getApp(mapid);
+    }
+  } catch (err) {}
+  return null;
+}
+
+// Lit une option Geoman via l'application core.
 function geomanOpt(geomanSettings, name) {
-  if (GEOMAN_EDIT_BUTTONS.indexOf(name) !== -1) {
-    return false;
+  var app = leafletEditCoreApp();
+  if (app) {
+    return app.geomanOption(geomanSettings, name);
   }
-  var opts = (geomanSettings && geomanSettings.options) || {};
-  if (typeof opts[name] === "undefined" || opts[name] === null) {
-    return !!GEOMAN_DRAW_FALLBACKS[name];
-  }
-  return opts[name] !== 0 && opts[name] !== "0" && opts[name] !== false && opts[name] !== "";
+  return false;
 }
 
-// Retire de la barre Geoman tout bouton d'édition résiduel (tool edit),
-// quelle que soit la façon dont il est apparu. L'édition passe
-// uniquement par la barre métier. Ne fait rien si la barre est absente.
+// Retire de la barre Geoman tout bouton d'édition résiduel via core.
 function removeGeomanEditButtons(lMap) {
-  try {
-    var pmToolbar = lMap && lMap.pm && lMap.pm.Toolbar;
-    if (!pmToolbar || typeof pmToolbar.getButtons !== "function") {
-      return false;
-    }
-    var removed = 0;
-    var tbButtons = pmToolbar.getButtons() || {};
-    Object.keys(tbButtons).forEach(function (key) {
-      try {
-        var btn = tbButtons[key];
-        if (btn && btn._button && btn._button.tool === "edit") {
-          btn.remove();
-          try {
-            delete pmToolbar.buttons[key];
-          } catch (errDel) {}
-          removed++;
-        }
-      } catch (errBtn) {}
-    });
-    return removed;
-  } catch (errTb) {
-    return false;
+  var app = leafletEditCoreApp();
+  if (app) {
+    return app.removeGeomanEditButtons();
   }
+  return false;
 }
 
-// Visibilité de la barre Geoman (dessin, topleft) : masquée par défaut,
-// affichée uniquement pendant la création "Nouvelle trace" (dialogue
-// validé -> dessin -> pm:create / annulation -> masquée). Les options
-// sont celles mémorisées à l'init (init.drupal.js).
+// Visibilité de la barre Geoman (dessin, topleft) via core.
 function showGeomanToolbar() {
-  try {
-    var lMap = map && map.lMap;
-    if (!lMap || !lMap.pm || typeof lMap.pm.addControls !== "function") {
-      return false;
-    }
-    // Ré-ajout idempotent : on retire d'abord (évite les doublons si un
-    // affichage précédent n'a pas été refermé).
-    try {
-      if (typeof lMap.pm.removeControls === "function") {
-        lMap.pm.removeControls();
-      }
-    } catch (errRm) {}
-    var opts = (lMap.leafletEdit && lMap.leafletEdit.geomanControlsOptions) || { position: "topleft" };
-    lMap.pm.addControls(opts);
-    if (typeof removeGeomanEditButtons === "function") {
-      removeGeomanEditButtons(lMap);
-    }
-    return true;
-  } catch (err) {
-    return false;
+  var app = leafletEditCoreApp();
+  if (app) {
+    return app.showGeomanToolbar();
   }
+  return false;
 }
 
 function hideGeomanToolbar() {
-  try {
-    var lMap = map && map.lMap;
-    if (!lMap || !lMap.pm) {
-      return false;
-    }
-    // Termine un éventuel dessin en cours (no-op sinon).
-    try {
-      if (typeof lMap.pm.disableDraw === "function") {
-        lMap.pm.disableDraw();
-      }
-    } catch (errDraw) {}
-    if (typeof lMap.pm.removeControls === "function") {
-      lMap.pm.removeControls();
-    }
-    return true;
-  } catch (err) {
-    return false;
+  var app = leafletEditCoreApp();
+  if (app) {
+    return app.hideGeomanToolbar();
   }
+  return false;
 }
 
 /**

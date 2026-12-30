@@ -9,9 +9,9 @@ export default defineConfig({
   build: {
     lib: {
       entry: "src/main.js",
-      name: "LeafletEditVueBusinessBar",
+      name: "LeafletEditApp",
       formats: ["iife"],
-      fileName: () => "leaflet-edit-business-bar.iife.js",
+      fileName: () => "leaflet-edit-app.iife.js",
     },
     outDir: "dist",
     emptyOutDir: true,

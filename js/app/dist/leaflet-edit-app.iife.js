@@ -1,5 +1,868 @@
-var LeafletEditVueBusinessBar = (function(exports) {
+var LeafletEditApp = (function(exports) {
   "use strict";
+  function createEventBus() {
+    const listeners = /* @__PURE__ */ new Map();
+    function on(type, handler) {
+      if (typeof handler !== "function") {
+        return () => {
+        };
+      }
+      let handlers = listeners.get(type);
+      if (!handlers) {
+        handlers = /* @__PURE__ */ new Set();
+        listeners.set(type, handlers);
+      }
+      handlers.add(handler);
+      return () => off(type, handler);
+    }
+    function off(type, handler) {
+      const handlers = listeners.get(type);
+      if (!handlers) {
+        return;
+      }
+      handlers.delete(handler);
+      if (handlers.size === 0) {
+        listeners.delete(type);
+      }
+    }
+    function emit2(type, payload) {
+      const handlers = listeners.get(type);
+      if (!handlers) {
+        return;
+      }
+      Array.from(handlers).forEach((handler) => {
+        try {
+          handler(payload);
+        } catch (err) {
+          console.error("[leaflet_edit][events] " + type + ":", err);
+        }
+      });
+    }
+    return { on, off, emit: emit2 };
+  }
+  function createMapContext({ mapid, map, settings }) {
+    if (!map || !map.lMap) {
+      throw new Error("[leaflet_edit][core] Carte Leaflet introuvable pour " + mapid);
+    }
+    const lmap = map.lMap;
+    const editSettings = settings || {};
+    const permissions = editSettings.permissions || {};
+    const toolsEnabled = editSettings.tools_enabled || null;
+    function can(action) {
+      if (typeof permissions[action] === "undefined") {
+        return true;
+      }
+      return !!permissions[action];
+    }
+    function toolEnabled(name) {
+      if (!toolsEnabled) {
+        return true;
+      }
+      return toolsEnabled.indexOf(name) !== -1;
+    }
+    function editState() {
+      lmap.leafletEdit = lmap.leafletEdit || {};
+      return lmap.leafletEdit;
+    }
+    function traces() {
+      return map.leafletEditTraces || {};
+    }
+    function files() {
+      return map.leafletEditFiles || {};
+    }
+    return {
+      mapid,
+      map,
+      lmap,
+      settings: editSettings,
+      can,
+      toolEnabled,
+      editState,
+      traces,
+      files
+    };
+  }
+  function createTraceStore({ context }) {
+    function registry() {
+      return context.traces();
+    }
+    function list() {
+      const reg = registry();
+      return Object.keys(reg).map((key) => reg[key]).filter(Boolean);
+    }
+    function each(callback) {
+      list().forEach((layer) => {
+        try {
+          callback(layer);
+        } catch (err) {
+          console.warn("[leaflet_edit][trace-store] callback:", err);
+        }
+      });
+    }
+    function get(tid) {
+      return registry()[tid] || null;
+    }
+    function current() {
+      try {
+        const state = context.lmap.leafletEdit || {};
+        const cur = state.currentTrace;
+        if (cur && context.lmap.hasLayer(cur)) {
+          return cur;
+        }
+      } catch (err) {
+      }
+      return null;
+    }
+    function setCurrent(layer) {
+      context.editState().currentTrace = layer || null;
+    }
+    return { list, each, get, current, setCurrent };
+  }
+  function getLeaflet() {
+    if (typeof window !== "undefined" && window.L) {
+      return window.L;
+    }
+    if (typeof L !== "undefined") {
+      return L;
+    }
+    return null;
+  }
+  function createLeafletAdapter(lmap) {
+    function requireLeaflet() {
+      const L2 = getLeaflet();
+      if (!L2) {
+        throw new Error("[leaflet_edit][core] Leaflet indisponible");
+      }
+      return L2;
+    }
+    function getL() {
+      return getLeaflet();
+    }
+    function getMap() {
+      return lmap;
+    }
+    function getContainer() {
+      return lmap.getContainer();
+    }
+    function getZoom() {
+      return lmap.getZoom();
+    }
+    function getMaxZoom() {
+      return lmap.getMaxZoom();
+    }
+    function hasLayer(layer) {
+      return lmap.hasLayer(layer);
+    }
+    function fitBounds(bounds, options) {
+      return lmap.fitBounds(bounds, options);
+    }
+    function addControl(control) {
+      return lmap.addControl(control);
+    }
+    function removeControl(control) {
+      if (!control) {
+        return;
+      }
+      try {
+        lmap.removeControl(control);
+      } catch (err) {
+      }
+    }
+    function ensureControlCorner(name) {
+      if (!name) {
+        return null;
+      }
+      if (lmap._controlCorners && lmap._controlCorners[name]) {
+        return lmap._controlCorners[name];
+      }
+      if (!lmap._controlContainer) {
+        return null;
+      }
+      const classes = {
+        topcenter: "leaflet-top leaflet-center leaflet-top-center",
+        bottomcenter: "leaflet-bottom leaflet-center leaflet-bottom-center"
+      };
+      if (!classes[name]) {
+        return null;
+      }
+      const L2 = requireLeaflet();
+      const corner = L2.DomUtil.create("div", classes[name], lmap._controlContainer);
+      corner.setAttribute("aria-hidden", "true");
+      lmap._controlCorners = lmap._controlCorners || {};
+      lmap._controlCorners[name] = corner;
+      return corner;
+    }
+    function createControlHost({ position = "topcenter", className, onAdd, onRemove }) {
+      const L2 = requireLeaflet();
+      ensureControlCorner(position);
+      const Control = L2.Control.extend({
+        options: { position },
+        onAdd(leafletMap) {
+          const container = L2.DomUtil.create(
+            "div",
+            "leaflet-control " + (className || "")
+          );
+          L2.DomEvent.disableClickPropagation(container);
+          try {
+            if (typeof L2.DomEvent.disableScrollPropagation === "function") {
+              L2.DomEvent.disableScrollPropagation(container);
+            }
+          } catch (err) {
+          }
+          try {
+            container.addEventListener(
+              "touchstart",
+              function(ev) {
+                ev.stopPropagation();
+              },
+              { passive: true }
+            );
+          } catch (err) {
+          }
+          if (typeof onAdd === "function") {
+            onAdd(container, leafletMap);
+          }
+          return container;
+        },
+        onRemove() {
+          if (typeof onRemove === "function") {
+            onRemove();
+          }
+        }
+      });
+      const control = new Control();
+      control.addTo(lmap);
+      return control;
+    }
+    function onMapInteraction(handler) {
+      if (typeof handler !== "function") {
+        return () => {
+        };
+      }
+      const events = ["movestart", "zoomstart", "dragstart", "click"];
+      events.forEach((eventName) => lmap.on(eventName, handler));
+      return () => {
+        events.forEach((eventName) => lmap.off(eventName, handler));
+      };
+    }
+    return {
+      getL,
+      getMap,
+      getContainer,
+      getZoom,
+      getMaxZoom,
+      hasLayer,
+      fitBounds,
+      addControl,
+      removeControl,
+      ensureControlCorner,
+      createControlHost,
+      onMapInteraction
+    };
+  }
+  const GEOMAN_EDIT_BUTTONS = [
+    "editMode",
+    "dragMode",
+    "cutPolygon",
+    "removalMode",
+    "rotateMode",
+    "editControls"
+  ];
+  const GEOMAN_DRAW_FALLBACKS = {
+    drawMarker: true,
+    drawCircleMarker: false,
+    drawPolyline: true,
+    drawRectangle: false,
+    drawPolygon: false,
+    drawCircle: false,
+    drawText: false,
+    oneBlock: true,
+    drawControls: true,
+    customControls: true
+  };
+  function geomanOption(geomanSettings, name) {
+    if (GEOMAN_EDIT_BUTTONS.indexOf(name) !== -1) {
+      return false;
+    }
+    const opts = geomanSettings && geomanSettings.options || {};
+    if (typeof opts[name] === "undefined" || opts[name] === null) {
+      return !!GEOMAN_DRAW_FALLBACKS[name];
+    }
+    return opts[name] !== 0 && opts[name] !== "0" && opts[name] !== false && opts[name] !== "";
+  }
+  function createGeomanAdapter({ lmap }) {
+    function option(geomanSettings, name) {
+      return geomanOption(geomanSettings, name);
+    }
+    function removeEditButtons() {
+      try {
+        const pmToolbar = lmap && lmap.pm && lmap.pm.Toolbar;
+        if (!pmToolbar || typeof pmToolbar.getButtons !== "function") {
+          return false;
+        }
+        let removed = 0;
+        const tbButtons = pmToolbar.getButtons() || {};
+        Object.keys(tbButtons).forEach((key) => {
+          try {
+            const btn = tbButtons[key];
+            if (btn && btn._button && btn._button.tool === "edit") {
+              btn.remove();
+              try {
+                delete pmToolbar.buttons[key];
+              } catch (errDel) {
+              }
+              removed++;
+            }
+          } catch (errBtn) {
+          }
+        });
+        return removed;
+      } catch (errTb) {
+        return false;
+      }
+    }
+    function showToolbar() {
+      try {
+        if (!lmap || !lmap.pm || typeof lmap.pm.addControls !== "function") {
+          return false;
+        }
+        try {
+          if (typeof lmap.pm.removeControls === "function") {
+            lmap.pm.removeControls();
+          }
+        } catch (errRm) {
+        }
+        const opts = lmap.leafletEdit && lmap.leafletEdit.geomanControlsOptions || {
+          position: "topleft"
+        };
+        lmap.pm.addControls(opts);
+        removeEditButtons();
+        return true;
+      } catch (err) {
+        return false;
+      }
+    }
+    function hideToolbar() {
+      try {
+        if (!lmap || !lmap.pm) {
+          return false;
+        }
+        try {
+          if (typeof lmap.pm.disableDraw === "function") {
+            lmap.pm.disableDraw();
+          }
+        } catch (errDraw) {
+        }
+        if (typeof lmap.pm.removeControls === "function") {
+          lmap.pm.removeControls();
+        }
+        return true;
+      } catch (err) {
+        return false;
+      }
+    }
+    return { option, removeEditButtons, showToolbar, hideToolbar };
+  }
+  function getTraceBaseStyle(layer) {
+    try {
+      if (layer && layer.orig_style && (layer.orig_style.color !== void 0 || layer.orig_style.weight !== void 0)) {
+        return {
+          color: layer.orig_style.color,
+          weight: layer.orig_style.weight,
+          opacity: layer.orig_style.opacity,
+          lineCap: layer.orig_style.lineCap,
+          lineJoin: layer.orig_style.lineJoin,
+          dashArray: layer.orig_style.dashArray,
+          dashOffset: layer.orig_style.dashOffset,
+          fillColor: layer.orig_style.fillColor,
+          fillOpacity: layer.orig_style.fillOpacity,
+          fillRule: layer.orig_style.fillRule,
+          fill: layer.orig_style.fill
+        };
+      }
+    } catch (err) {
+    }
+    try {
+      var ds = layer && layer.defaultOptions && layer.defaultOptions.style;
+      if (ds) {
+        if (typeof ds === "string") {
+          try {
+            ds = JSON.parse(ds);
+          } catch (e2) {
+            ds = null;
+          }
+        }
+        if (ds && typeof ds === "object") {
+          return ds;
+        }
+      }
+    } catch (err) {
+    }
+    try {
+      var o = layer && layer.options || {};
+      return {
+        color: o.color,
+        weight: o.weight,
+        opacity: o.opacity,
+        dashArray: o.dashArray,
+        fillColor: o.fillColor,
+        fillOpacity: o.fillOpacity,
+        fill: o.fill
+      };
+    } catch (err) {
+      return {};
+    }
+  }
+  const ARROWHEADS_FALLBACK = {
+    yawn: 50,
+    size: "30px",
+    frequency: "endonly",
+    fill: true,
+    contrast: true
+  };
+  function parseCssColor(input) {
+    if (input === void 0 || input === null) {
+      return null;
+    }
+    let s = String(input).trim().toLowerCase();
+    if (!s) {
+      return null;
+    }
+    const named = {
+      black: "#000000",
+      white: "#ffffff",
+      red: "#ff0000",
+      lime: "#00ff00",
+      blue: "#0000ff",
+      yellow: "#ffff00",
+      cyan: "#00ffff",
+      aqua: "#00ffff",
+      magenta: "#ff00ff",
+      fuchsia: "#ff00ff",
+      gray: "#808080",
+      grey: "#808080",
+      green: "#008000",
+      maroon: "#800000",
+      navy: "#000080",
+      olive: "#808000",
+      purple: "#800080",
+      silver: "#c0c0c0",
+      teal: "#008080",
+      orange: "#ffa500"
+    };
+    if (named[s]) {
+      s = named[s];
+    }
+    let m = /^#([0-9a-f]{3}|[0-9a-f]{6})([0-9a-f]{2})?$/.exec(s);
+    if (m) {
+      let h = m[1];
+      if (h.length === 3) {
+        h = h.charAt(0) + h.charAt(0) + h.charAt(1) + h.charAt(1) + h.charAt(2) + h.charAt(2);
+      }
+      return {
+        r: parseInt(h.substr(0, 2), 16),
+        g: parseInt(h.substr(2, 2), 16),
+        b: parseInt(h.substr(4, 2), 16)
+      };
+    }
+    m = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})/.exec(s);
+    if (m) {
+      return { r: Math.min(255, +m[1]), g: Math.min(255, +m[2]), b: Math.min(255, +m[3]) };
+    }
+    return null;
+  }
+  function contrastColor(input) {
+    try {
+      const rgb = parseCssColor(input);
+      if (!rgb) {
+        return "#000000";
+      }
+      const mx = Math.max(rgb.r, rgb.g, rgb.b) / 255;
+      const mn = Math.min(rgb.r, rgb.g, rgb.b) / 255;
+      if (mx - mn < 0.12) {
+        const lum = 0.2126 * rgb.r + 0.7152 * rgb.g + 0.0722 * rgb.b;
+        return lum > 140 ? "#000000" : "#ffffff";
+      }
+      const hx = (v) => {
+        const s = Math.round(Math.max(0, Math.min(255, v))).toString(16);
+        return s.length < 2 ? "0" + s : s;
+      };
+      return "#" + hx(255 - rgb.r) + hx(255 - rgb.g) + hx(255 - rgb.b);
+    } catch (err) {
+      return "#000000";
+    }
+  }
+  function createArrowheadsAdapter({ settings }) {
+    const config = settings || {};
+    function pluginLoaded() {
+      try {
+        const L2 = typeof window !== "undefined" ? window.L : void 0;
+        return !!(L2 && L2.Polyline && L2.Polyline.prototype && typeof L2.Polyline.prototype.arrowheads === "function");
+      } catch (err) {
+        return false;
+      }
+    }
+    function defaults() {
+      const out = {
+        yawn: ARROWHEADS_FALLBACK.yawn,
+        size: ARROWHEADS_FALLBACK.size,
+        frequency: ARROWHEADS_FALLBACK.frequency,
+        fill: ARROWHEADS_FALLBACK.fill,
+        contrast: ARROWHEADS_FALLBACK.contrast
+      };
+      try {
+        const cfg = config.arrowheads;
+        if (!cfg) {
+          return out;
+        }
+        const yawn = parseInt(cfg.yawn, 10);
+        if (!isNaN(yawn)) {
+          out.yawn = Math.min(120, Math.max(10, yawn));
+        }
+        const size = (cfg.size || "").toString().trim();
+        if (size !== "") {
+          out.size = size;
+        }
+        out.fill = !!cfg.fill;
+        out.contrast = !(cfg.contrast === false || cfg.contrast === 0 || cfg.contrast === "0");
+        const mode = (cfg.frequency_mode || "endonly").toString();
+        const value = (cfg.frequency_value || "").toString().trim();
+        if (mode === "allvertices" || mode === "endonly") {
+          out.frequency = mode;
+        } else if (mode === "count") {
+          const n = parseInt(value, 10);
+          out.frequency = !isNaN(n) && n > 0 ? n : ARROWHEADS_FALLBACK.frequency;
+        } else if (mode === "distance") {
+          out.frequency = /^\d+(\.\d+)?(m|px)$/.test(value) ? value : ARROWHEADS_FALLBACK.frequency;
+        }
+      } catch (err) {
+      }
+      return out;
+    }
+    function clear(layer) {
+      try {
+        if (layer && typeof layer.deleteArrowheads === "function") {
+          layer.deleteArrowheads();
+        }
+      } catch (err) {
+      }
+    }
+    function refresh(layer, enabled) {
+      try {
+        if (!layer || typeof layer.arrowheads !== "function" || typeof layer.deleteArrowheads !== "function") {
+          return;
+        }
+        try {
+          layer.deleteArrowheads();
+        } catch (e) {
+        }
+        if (!enabled || !layer._map) {
+          return;
+        }
+        const arrowOpts = defaults();
+        if (arrowOpts.contrast) {
+          try {
+            const baseSt = getTraceBaseStyle(layer);
+            const baseColor = baseSt && baseSt.color || layer.options && layer.options.color || "#3388ff";
+            const contrast = contrastColor(baseColor);
+            arrowOpts.color = contrast;
+            arrowOpts.fillColor = contrast;
+          } catch (eColor) {
+          }
+        }
+        layer.arrowheads(arrowOpts);
+        if (typeof layer._reset === "function") {
+          layer._reset();
+        }
+      } catch (err) {
+      }
+    }
+    return { pluginLoaded, defaults, clear, refresh };
+  }
+  function createDistanceMarkersAdapter() {
+    function remove2(layer) {
+      try {
+        if (layer && typeof layer.removeDistanceMarkers === "function") {
+          layer.removeDistanceMarkers();
+        }
+      } catch (err) {
+      }
+    }
+    function hasPlugin(layer) {
+      return !!(layer && typeof layer.addDistanceMarkers === "function");
+    }
+    return { remove: remove2, hasPlugin };
+  }
+  function createNotificationAdapter({ lmap }) {
+    function notify(type, title, message) {
+      try {
+        const n = lmap && lmap.notification;
+        if (n && typeof n[type] === "function") {
+          n[type](title, message);
+          return;
+        }
+      } catch (err) {
+      }
+      try {
+        if (type === "error") {
+          console.error("[leaflet_edit] " + title + ": " + message);
+        } else {
+          console.log("[leaflet_edit] " + title + ": " + message);
+        }
+      } catch (err2) {
+      }
+    }
+    return {
+      notify,
+      info: (title, message) => notify("info", title, message),
+      warning: (title, message) => notify("warning", title, message),
+      error: (title, message) => notify("error", title, message),
+      success: (title, message) => notify("success", title, message)
+    };
+  }
+  function createFullscreenAdapter({ lmap }) {
+    function isFullscreen() {
+      try {
+        return !!(typeof document !== "undefined" && document.fullscreenElement);
+      } catch (err) {
+        return false;
+      }
+    }
+    function toggle() {
+      try {
+        if (isFullscreen()) {
+          document.exitFullscreen();
+          return false;
+        }
+        const el = lmap.getContainer();
+        if (el.requestFullscreen) {
+          el.requestFullscreen();
+        } else if (el.webkitRequestFullscreen) {
+          el.webkitRequestFullscreen();
+        }
+        return true;
+      } catch (err) {
+        console.error("[leaflet_edit] fullscreen:", err);
+        return false;
+      }
+    }
+    return { isFullscreen, toggle };
+  }
+  function createLocateAdapter({ lmap, leaflet, notifications }) {
+    function getOrCreateControl() {
+      lmap.leafletEdit = lmap.leafletEdit || {};
+      const existing = lmap.leafletEdit.locateControl;
+      if (existing) {
+        return existing;
+      }
+      const L2 = leaflet.getL();
+      if (!L2 || !L2.control || typeof L2.control.locate !== "function") {
+        throw new Error("locate lib missing");
+      }
+      const locateCtrl = L2.control.locate({
+        strings: { title: "Où suis-je ???" },
+        position: "bottomright"
+      });
+      lmap.addControl(locateCtrl);
+      try {
+        const el = locateCtrl.getContainer ? locateCtrl.getContainer() : null;
+        if (el) {
+          el.style.display = "none";
+        }
+      } catch (errHide) {
+      }
+      lmap.leafletEdit.locateControl = locateCtrl;
+      return locateCtrl;
+    }
+    function start() {
+      try {
+        const locateCtrl = getOrCreateControl();
+        if (locateCtrl && typeof locateCtrl.start === "function") {
+          locateCtrl.start();
+          return true;
+        }
+      } catch (err) {
+      }
+      notifications.warning("Outils", "Localisation désactivée dans la configuration.");
+      return false;
+    }
+    return { start, getOrCreateControl };
+  }
+  function createToolService({ context, traceStore, adapters, events }) {
+    const state = {
+      arrows: false,
+      kmPoints: false
+    };
+    try {
+      const legacyState = context.editState();
+      state.arrows = !!legacyState.arrows;
+      state.kmPoints = !!legacyState.kmPoints;
+    } catch (err) {
+    }
+    function syncLegacyState() {
+      try {
+        const legacyState = context.editState();
+        legacyState.arrows = state.arrows;
+        legacyState.kmPoints = state.kmPoints;
+      } catch (err) {
+      }
+    }
+    function isArrowsEnabled() {
+      return !!state.arrows;
+    }
+    function setArrowsEnabled(enabled) {
+      try {
+        if (enabled && !adapters.arrowheads.pluginLoaded()) {
+          adapters.notifications.error(
+            "Flèches de sens",
+            "Librairie leaflet-arrowheads non chargée (outil désactivé dans la configuration)."
+          );
+          return false;
+        }
+        state.arrows = !!enabled;
+        syncLegacyState();
+        traceStore.each((layer) => {
+          if (enabled) {
+            adapters.arrowheads.refresh(layer, true);
+          } else {
+            adapters.arrowheads.clear(layer);
+          }
+        });
+        adapters.notifications.info(
+          "Flèches de sens",
+          enabled ? "Flèches de sens affichées." : "Flèches de sens masquées."
+        );
+        events.emit("tool:changed", { tool: "arrows", enabled: state.arrows });
+        return state.arrows;
+      } catch (err) {
+        return state.arrows;
+      }
+    }
+    function toggleArrows() {
+      return setArrowsEnabled(!state.arrows);
+    }
+    function clearArrows(layer) {
+      adapters.arrowheads.clear(layer);
+    }
+    function refreshArrows(layer) {
+      adapters.arrowheads.refresh(layer, state.arrows);
+    }
+    function isKmPointsEnabled() {
+      return !!state.kmPoints;
+    }
+    function setKmPointsEnabled(enabled) {
+      try {
+        state.kmPoints = !!enabled;
+        syncLegacyState();
+        if (!enabled) {
+          traceStore.each((layer) => adapters.distanceMarkers.remove(layer));
+        }
+        adapters.notifications.info(
+          "Points km",
+          enabled ? "Points kilométriques affichés au survol." : "Points kilométriques masqués."
+        );
+        events.emit("tool:changed", { tool: "kmPoints", enabled: state.kmPoints });
+        return state.kmPoints;
+      } catch (err) {
+        return state.kmPoints;
+      }
+    }
+    function toggleKmPoints() {
+      return setKmPointsEnabled(!state.kmPoints);
+    }
+    function isFullscreen() {
+      return adapters.fullscreen.isFullscreen();
+    }
+    function toggleFullscreen() {
+      return adapters.fullscreen.toggle();
+    }
+    function zoomToTraces() {
+      try {
+        const drupalMap = context.map;
+        let bounds = drupalMap.bounds && drupalMap.bounds.isValid() ? drupalMap.bounds : null;
+        if (!bounds && drupalMap.boundsAll && drupalMap.boundsAll.isValid()) {
+          bounds = drupalMap.boundsAll;
+        }
+        if (bounds) {
+          console.log("[leaflet_edit] zoomToTraces:", bounds.toBBoxString());
+          adapters.leaflet.fitBounds(bounds);
+          return true;
+        }
+        adapters.notifications.info("Outils", "Aucune trace a cadrer.");
+      } catch (err) {
+        console.error("[leaflet_edit] zoomToTraces:", err);
+      }
+      return false;
+    }
+    function locateMe() {
+      return adapters.locate.start();
+    }
+    return {
+      isArrowsEnabled,
+      setArrowsEnabled,
+      toggleArrows,
+      clearArrows,
+      refreshArrows,
+      isKmPointsEnabled,
+      setKmPointsEnabled,
+      toggleKmPoints,
+      isFullscreen,
+      toggleFullscreen,
+      zoomToTraces,
+      locateMe
+    };
+  }
+  function createLeafletEditApp({ mapid, map, settings }) {
+    const events = createEventBus();
+    const context = createMapContext({ mapid, map, settings });
+    const leaflet = createLeafletAdapter(context.lmap);
+    const notifications = createNotificationAdapter({ lmap: context.lmap });
+    const geoman = createGeomanAdapter({ lmap: context.lmap });
+    const arrowheads = createArrowheadsAdapter({ settings: context.settings });
+    const distanceMarkers = createDistanceMarkersAdapter();
+    const fullscreen = createFullscreenAdapter({ lmap: context.lmap });
+    const locate = createLocateAdapter({
+      lmap: context.lmap,
+      leaflet,
+      notifications
+    });
+    const adapters = {
+      leaflet,
+      notifications,
+      geoman,
+      arrowheads,
+      distanceMarkers,
+      fullscreen,
+      locate
+    };
+    const traceStore = createTraceStore({ context });
+    const toolService = createToolService({
+      context,
+      traceStore,
+      adapters,
+      events
+    });
+    leaflet.onMapInteraction(() => events.emit("map:interaction"));
+    return {
+      mapid,
+      map,
+      version: "0.2.0",
+      context,
+      events,
+      adapters,
+      traceStore,
+      toolService,
+      leaflet,
+      geoman,
+      notifications,
+      // Legacy wrappers helpers.
+      geomanOption: (geomanSettings, name) => geoman.option(geomanSettings, name),
+      removeGeomanEditButtons: () => geoman.removeEditButtons(),
+      showGeomanToolbar: () => geoman.showToolbar(),
+      hideGeomanToolbar: () => geoman.hideToolbar(),
+      notify: (type, title, message) => notifications.notify(type, title, message)
+    };
+  }
   // @__NO_SIDE_EFFECTS__
   function makeMap(str) {
     const map = /* @__PURE__ */ Object.create(null);
@@ -2294,10 +3157,10 @@ var LeafletEditVueBusinessBar = (function(exports) {
     if (name === "beforeMount") {
       vnode._mount = vnode;
     } else if (name === "beforeUpdate") {
-      const mount2 = prevVNode && prevVNode._mount;
-      if (mount2) {
-        mount2._latest = vnode;
-        vnode._mount = mount2;
+      const mount = prevVNode && prevVNode._mount;
+      if (mount) {
+        mount._latest = vnode;
+        vnode._mount = mount;
       }
     } else if (name === "mounted") {
       const latest = vnode._latest;
@@ -6650,7 +7513,7 @@ var LeafletEditVueBusinessBar = (function(exports) {
   }
   const createApp = ((...args) => {
     const app = ensureRenderer().createApp(...args);
-    const { mount: mount2 } = app;
+    const { mount } = app;
     app.mount = (containerOrSelector) => {
       const container = normalizeContainer(containerOrSelector);
       if (!container) return;
@@ -6661,7 +7524,7 @@ var LeafletEditVueBusinessBar = (function(exports) {
       if (container.nodeType === 1) {
         container.textContent = "";
       }
-      const proxy = mount2(container, false, resolveRootNamespace(container));
+      const proxy = mount(container, false, resolveRootNamespace(container));
       if (container instanceof Element) {
         container.removeAttribute("v-cloak");
         container.setAttribute("data-v-app", "");
@@ -6695,7 +7558,7 @@ var LeafletEditVueBusinessBar = (function(exports) {
   const _hoisted_8 = ["innerHTML"];
   const _hoisted_9 = { class: "le-vue-business-bar__item-label" };
   const _sfc_main = {
-    __name: "App",
+    __name: "BusinessBar",
     props: {
       groups: {
         type: Array,
@@ -6709,7 +7572,7 @@ var LeafletEditVueBusinessBar = (function(exports) {
         type: Object,
         default: () => ({})
       },
-      map: {
+      bus: {
         type: Object,
         default: null
       },
@@ -6723,7 +7586,6 @@ var LeafletEditVueBusinessBar = (function(exports) {
       const rootEl = /* @__PURE__ */ ref(null);
       const openGroup = /* @__PURE__ */ ref(null);
       const activeTick = /* @__PURE__ */ ref(0);
-      const mapEvents = ["movestart", "zoomstart", "dragstart", "click"];
       function close() {
         openGroup.value = null;
       }
@@ -6785,8 +7647,8 @@ var LeafletEditVueBusinessBar = (function(exports) {
         }
         document.addEventListener("keydown", onKeydown);
         document.addEventListener("fullscreenchange", refreshActive);
-        if (props.map && typeof props.map.on === "function") {
-          mapEvents.forEach((eventName) => props.map.on(eventName, close));
+        if (props.bus && typeof props.bus.on === "function") {
+          props.bus.on("map:interaction", close);
         }
       });
       onBeforeUnmount(() => {
@@ -6798,8 +7660,8 @@ var LeafletEditVueBusinessBar = (function(exports) {
         }
         document.removeEventListener("keydown", onKeydown);
         document.removeEventListener("fullscreenchange", refreshActive);
-        if (props.map && typeof props.map.off === "function") {
-          mapEvents.forEach((eventName) => props.map.off(eventName, close));
+        if (props.bus && typeof props.bus.off === "function") {
+          props.bus.off("map:interaction", close);
         }
       });
       return (_ctx, _cache) => {
@@ -6880,23 +7742,326 @@ var LeafletEditVueBusinessBar = (function(exports) {
       };
     }
   };
-  const version = "0.1.0";
-  function mount(container, props) {
-    console.info("[leaflet_edit][vue] Montage de la barre métier Vue", {
-      version,
-      groups: (props.groups || []).length
-    });
-    const app = createApp(_sfc_main, props);
-    app.mount(container);
-    console.info("[leaflet_edit][vue] Barre métier Vue montée", { version });
-    return {
-      unmount() {
-        console.info("[leaflet_edit][vue] Démontage de la barre métier Vue", { version });
-        app.unmount();
+  const ICONS = {
+    file: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>',
+    edit: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg>',
+    tools: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
+    locate: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/></svg>',
+    import: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="12" x2="12" y2="15"/></svg>',
+    save: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>',
+    saveAll: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/><path d="M2 2l20 20" stroke-width="1.5"/></svg>',
+    export: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
+    simplify: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 9 11 13 15 20 5"/><circle cx="4" cy="17" r="1.5" fill="currentColor"/><circle cx="20" cy="5" r="1.5" fill="currentColor"/></svg>',
+    delete: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
+    fullscreen: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>',
+    fit: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/><circle cx="12" cy="12" r="3"/></svg>',
+    info: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>',
+    km: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19 L9 12 L13 15 L20 5"/><circle cx="9" cy="12" r="1.5" fill="currentColor"/><circle cx="13" cy="15" r="1.5" fill="currentColor"/><circle cx="4" cy="19" r="1.5" fill="currentColor"/></svg>',
+    arrows: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="18" y2="12"/><polyline points="12 6 18 12 12 18"/></svg>',
+    newTrace: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>',
+    style: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>'
+  };
+  function buildBusinessBarModel({ context, toolService, legacy }) {
+    const can = context.can;
+    const tool = context.toolEnabled;
+    const fileItems = [];
+    if (can("importGPX") && tool("leaflet.togeojson")) {
+      fileItems.push({
+        icon: ICONS.import,
+        title: "Import GPX",
+        command: () => legacy.importGPX()
+      });
+      fileItems.push({
+        icon: ICONS.import,
+        title: "Import GeoJSON",
+        command: () => legacy.importGeoJSON()
+      });
+    }
+    if (can("save")) {
+      fileItems.push({
+        icon: ICONS.save,
+        title: "Save (trace courante)",
+        command: () => legacy.saveCurrentTrace()
+      });
+      fileItems.push({
+        icon: ICONS.saveAll,
+        title: "Save (tout)",
+        command: () => legacy.saveAllTraces()
+      });
+    }
+    if (can("exportGPX") && tool("leaflet.togpx")) {
+      fileItems.push({
+        icon: ICONS.export,
+        title: "Export GPX",
+        command: () => legacy.exportCurrentTrace()
+      });
+      fileItems.push({
+        icon: ICONS.export,
+        title: "Export GPX (All)",
+        command: () => legacy.exportAllTraces()
+      });
+      fileItems.push({
+        icon: ICONS.export,
+        title: "Export GPX (All Merge)",
+        command: () => legacy.exportAllMergeTraces()
+      });
+    }
+    const editItems = [];
+    if (can("edit") && tool("leaflet-geoman")) {
+      editItems.push({
+        icon: ICONS.newTrace,
+        title: "Nouvelle trace",
+        command: () => legacy.openNewTraceDialog()
+      });
+      editItems.push({
+        icon: ICONS.edit,
+        title: "Editer la trace",
+        command: () => legacy.editCurrentTrace()
+      });
+    }
+    if (can("edit")) {
+      if (tool("leaflet.control-window")) {
+        editItems.push({
+          icon: ICONS.info,
+          title: "Infos / Style",
+          command: () => legacy.showTraceInfo()
+        });
       }
+      editItems.push({
+        icon: ICONS.style,
+        title: "Style interactif",
+        command: () => legacy.editStyleInteractive()
+      });
+      if (tool("leaflet.control-window")) {
+        editItems.push({
+          icon: ICONS.file,
+          title: "Détail fichier (nom + style)",
+          command: () => legacy.openCurrentFileDetail()
+        });
+      }
+      if (tool("leaflet.turf")) {
+        editItems.push({
+          icon: ICONS.simplify,
+          title: "Simplifier",
+          command: () => legacy.simplifyCurrentTrace()
+        });
+      }
+      editItems.push({
+        icon: ICONS.delete,
+        title: "Supprimer",
+        command: () => legacy.deleteCurrentTrace()
+      });
+    }
+    const toolsItems = [];
+    if (tool("leaflet-fullscreen")) {
+      toolsItems.push({
+        icon: ICONS.fullscreen,
+        title: "Plein ecran",
+        command: () => toolService.toggleFullscreen(),
+        toggle: true,
+        isActive: () => toolService.isFullscreen()
+      });
+    }
+    toolsItems.push({
+      icon: ICONS.fit,
+      title: "Cadrer les traces",
+      command: () => toolService.zoomToTraces()
+    });
+    if (tool("leaflet-locatecontrol")) {
+      toolsItems.push({
+        icon: ICONS.locate,
+        title: "Me localiser",
+        command: () => toolService.locateMe()
+      });
+    }
+    if (tool("leaflet-distance-markers")) {
+      toolsItems.push({
+        icon: ICONS.km,
+        title: "Points km au survol",
+        command: () => toolService.toggleKmPoints(),
+        toggle: true,
+        isActive: () => toolService.isKmPointsEnabled()
+      });
+    }
+    if (tool("leaflet-arrowheads")) {
+      toolsItems.push({
+        icon: ICONS.arrows,
+        title: "Flèches de sens",
+        command: () => toolService.toggleArrows(),
+        toggle: true,
+        isActive: () => toolService.isArrowsEnabled()
+      });
+    }
+    const groups = [];
+    if (fileItems.length) {
+      groups.push({
+        icon: ICONS.file,
+        title: "Fichier : import / save / export",
+        shortTitle: "Fichier",
+        items: fileItems
+      });
+    }
+    if (editItems.length) {
+      groups.push({
+        icon: ICONS.edit,
+        title: "Edition des traces",
+        shortTitle: "Édition",
+        items: editItems
+      });
+    }
+    groups.push({
+      icon: ICONS.tools,
+      title: "Outils : plein ecran / cadrage / localisation",
+      shortTitle: "Outils",
+      items: toolsItems
+    });
+    const commands = {};
+    const activeChecks = {};
+    const vueGroups = groups.map((group, groupIndex) => ({
+      id: "group-" + groupIndex,
+      icon: group.icon,
+      title: group.title,
+      shortTitle: group.shortTitle || group.title,
+      items: group.items.map((item, itemIndex) => {
+        const id = "action-" + groupIndex + "-" + itemIndex;
+        if (typeof item.command === "function") {
+          commands[id] = item.command;
+        }
+        if (typeof item.isActive === "function") {
+          activeChecks[id] = item.isActive;
+        }
+        return {
+          id,
+          icon: item.icon,
+          title: item.title,
+          toggle: !!item.toggle
+        };
+      })
+    }));
+    return { groups: vueGroups, commands, activeChecks };
+  }
+  function createLegacyBridge() {
+    function callGlobal(name, ...args) {
+      const fn = typeof window !== "undefined" && typeof window[name] === "function" ? window[name] : null;
+      if (!fn) {
+        throw new Error("[leaflet_edit][bridge] Commande legacy introuvable: " + name);
+      }
+      return fn(...args);
+    }
+    function callFactory(name, ...args) {
+      const command = callGlobal(name, ...args);
+      if (typeof command === "function") {
+        return command();
+      }
+      return command;
+    }
+    return {
+      importGPX: () => callFactory("importFileGlobal", "GPX"),
+      importGeoJSON: () => callFactory("importFileGlobal", "GeoJSON"),
+      saveCurrentTrace: () => callGlobal("saveCurrentTrace"),
+      saveAllTraces: () => callGlobal("saveAllTraces"),
+      exportCurrentTrace: () => callGlobal("exportCurrentTrace"),
+      exportAllTraces: () => callGlobal("exportAllTraces"),
+      exportAllMergeTraces: () => callGlobal("exportAllMergeTraces"),
+      openNewTraceDialog: () => callGlobal("openNewTraceDialog"),
+      editCurrentTrace: () => callGlobal("editCurrentTrace"),
+      showTraceInfo: () => callGlobal("showTraceInfo"),
+      editStyleInteractive: () => callGlobal("editStyleInteractive"),
+      openCurrentFileDetail: () => callGlobal("openCurrentFileDetail"),
+      simplifyCurrentTrace: () => callGlobal("simplifyCurrentTrace"),
+      deleteCurrentTrace: () => callGlobal("deleteCurrentTrace")
     };
   }
-  exports.mount = mount;
+  function mountBusinessBar$1({ context, toolService, adapters, events, version: version2 }) {
+    const editState = context.editState();
+    if (editState.businessBar) {
+      try {
+        adapters.leaflet.removeControl(editState.businessBar);
+      } catch (err) {
+      }
+    }
+    const model = buildBusinessBarModel({
+      context,
+      toolService,
+      legacy: createLegacyBridge()
+    });
+    let vueApp = null;
+    const control = adapters.leaflet.createControlHost({
+      position: "topcenter",
+      className: "leaflet-control-businessBar-vue",
+      onAdd(container) {
+        container.setAttribute("data-business-bar-engine", "vue");
+        console.info("[leaflet_edit] Barre métier : version Vue.js utilisée", {
+          engine: "vue",
+          groups: model.groups.length,
+          actions: Object.keys(model.commands).length,
+          bundleVersion: version2
+        });
+        vueApp = createApp(_sfc_main, {
+          groups: model.groups,
+          commands: model.commands,
+          activeChecks: model.activeChecks,
+          bus: events
+        });
+        try {
+          vueApp.mount(container);
+        } catch (err) {
+          console.error("[leaflet_edit] Vue business bar:", err);
+          vueApp = null;
+        }
+      },
+      onRemove() {
+        try {
+          if (vueApp && typeof vueApp.unmount === "function") {
+            vueApp.unmount();
+          }
+        } catch (err) {
+        }
+        vueApp = null;
+      }
+    });
+    editState.businessBar = control;
+    editState.businessBarEngine = "vue";
+    return control;
+  }
+  const version = "0.2.0";
+  const apps = /* @__PURE__ */ new Map();
+  function initMap({ mapid, map, settings }) {
+    if (!mapid || !map || !map.lMap) {
+      console.error("[leaflet_edit][core] initMap: carte invalide", { mapid });
+      return null;
+    }
+    if (apps.has(mapid)) {
+      return apps.get(mapid);
+    }
+    const app = createLeafletEditApp({ mapid, map, settings });
+    apps.set(mapid, app);
+    console.info("[leaflet_edit][core] Application initialisée", {
+      mapid,
+      version
+    });
+    return app;
+  }
+  function getApp(mapid) {
+    return apps.get(mapid) || null;
+  }
+  function mountBusinessBar(mapid) {
+    const app = getApp(mapid);
+    if (!app) {
+      console.warn("[leaflet_edit][core] mountBusinessBar: application absente", { mapid });
+      return null;
+    }
+    return mountBusinessBar$1({
+      context: app.context,
+      toolService: app.toolService,
+      adapters: app.adapters,
+      events: app.events,
+      version
+    });
+  }
+  exports.getApp = getApp;
+  exports.initMap = initMap;
+  exports.mountBusinessBar = mountBusinessBar;
   exports.version = version;
   Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
   return exports;

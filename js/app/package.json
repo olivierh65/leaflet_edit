@@ -1,7 +1,7 @@
 {
-  "name": "leaflet-edit-vue-business-bar",
-  "version": "0.1.0",
-  "description": "Vue.js POC for the Leaflet Edit business bar",
+  "name": "leaflet-edit-app",
+  "version": "0.2.0",
+  "description": "Core services and Vue UI for the Leaflet Edit module",
   "private": true,
   "type": "module",
   "scripts": {
