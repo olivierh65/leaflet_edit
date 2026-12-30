@@ -170,6 +170,23 @@ var LeafletEditApp = (function(exports) {
     function fitBounds(bounds, options) {
       return lmap.fitBounds(bounds, options);
     }
+    function createGeoJsonLayer(geojson, options) {
+      const L2 = requireLeaflet();
+      return L2.geoJSON(geojson, options || {});
+    }
+    function createCircleMarker(latlng, options) {
+      const L2 = requireLeaflet();
+      return L2.circleMarker(latlng, options || {});
+    }
+    function removeLayer(layer) {
+      if (!layer) {
+        return;
+      }
+      try {
+        layer.remove();
+      } catch (err) {
+      }
+    }
     function addControl(control) {
       return lmap.addControl(control);
     }
@@ -267,6 +284,9 @@ var LeafletEditApp = (function(exports) {
       getMaxZoom,
       hasLayer,
       fitBounds,
+      createGeoJsonLayer,
+      createCircleMarker,
+      removeLayer,
       addControl,
       removeControl,
       ensureControlCorner,
@@ -356,6 +376,43 @@ var LeafletEditApp = (function(exports) {
         return false;
       }
     }
+    function isBusy(layers) {
+      try {
+        const pm = lmap && lmap.pm;
+        if (pm && pm.Draw && typeof pm.Draw.getActiveShape === "function" && pm.Draw.getActiveShape()) {
+          return true;
+        }
+      } catch (errDraw) {
+      }
+      return (layers || []).some((layer) => {
+        try {
+          return !!(layer && layer.pm && typeof layer.pm.enabled === "function" && layer.pm.enabled());
+        } catch (errLayer) {
+          return false;
+        }
+      });
+    }
+    function enableEdit(layer, options) {
+      try {
+        if (!layer || !layer.pm || typeof layer.pm.enable !== "function") {
+          return false;
+        }
+        layer.pm.enable(options || {});
+        return true;
+      } catch (err) {
+        return false;
+      }
+    }
+    function disableEdit(layer) {
+      try {
+        if (layer && layer.pm && typeof layer.pm.disable === "function") {
+          layer.pm.disable();
+        }
+        return true;
+      } catch (err) {
+        return false;
+      }
+    }
     function hideToolbar() {
       try {
         if (!lmap || !lmap.pm) {
@@ -375,7 +432,15 @@ var LeafletEditApp = (function(exports) {
         return false;
       }
     }
-    return { option, removeEditButtons, showToolbar, hideToolbar };
+    return {
+      option,
+      removeEditButtons,
+      showToolbar,
+      hideToolbar,
+      isBusy,
+      enableEdit,
+      disableEdit
+    };
   }
   function getTraceBaseStyle(layer) {
     try {
@@ -745,6 +810,354 @@ var LeafletEditApp = (function(exports) {
     }
     return { pickTextFile };
   }
+  function createHttpAdapter({ context }) {
+    function endpoint(key, fallback) {
+      try {
+        const endpoints = context.settings && context.settings.endpoints;
+        if (endpoints && endpoints[key]) {
+          return endpoints[key];
+        }
+      } catch (err) {
+      }
+      return fallback;
+    }
+    async function fetchCsrfToken(path) {
+      const tokenUrl = endpoint("csrfTokenUrl", "/leaflet-edit/csrf-token?path=");
+      const response = await fetch(tokenUrl + encodeURIComponent(path), {
+        method: "GET",
+        credentials: "same-origin",
+        headers: {
+          "Accept": "application/json",
+          "X-Requested-With": "XMLHttpRequest"
+        }
+      });
+      if (!response.ok) {
+        const err = new Error("CSRF token HTTP " + response.status);
+        err.status = response.status;
+        throw err;
+      }
+      const data = await response.json();
+      if (!data || !data.token) {
+        throw new Error("CSRF token absent");
+      }
+      return data.token;
+    }
+    async function ensureCsrfToken(url) {
+      if (url.indexOf("token=") !== -1) {
+        return url;
+      }
+      const path = url.replace(/^\//, "").split("?")[0];
+      const token = await fetchCsrfToken(path);
+      return url + (url.indexOf("?") === -1 ? "?" : "&") + "token=" + encodeURIComponent(token);
+    }
+    async function postForm(url, formData) {
+      const response = await fetch(url, {
+        method: "POST",
+        body: formData,
+        credentials: "same-origin",
+        headers: {
+          "Accept": "application/json",
+          "X-Requested-With": "XMLHttpRequest"
+        }
+      });
+      let data = null;
+      try {
+        data = await response.json();
+      } catch (err) {
+      }
+      if (!response.ok) {
+        const err = new Error("HTTP " + response.status);
+        err.status = response.status;
+        err.response = data;
+        throw err;
+      }
+      return data;
+    }
+    return { endpoint, ensureCsrfToken, postForm };
+  }
+  function createWindowAdapter({ lmap, leaflet }) {
+    function available() {
+      try {
+        const L2 = leaflet.getL();
+        return !!(L2 && L2.control && typeof L2.control.window === "function");
+      } catch (err) {
+        return false;
+      }
+    }
+    function open(options) {
+      if (!available()) {
+        return null;
+      }
+      const L2 = leaflet.getL();
+      const win = L2.control.window(lmap, options || {});
+      if (typeof win.show === "function") {
+        win.show();
+      }
+      return win;
+    }
+    function close(win) {
+      if (!win) {
+        return;
+      }
+      try {
+        win.close();
+      } catch (err) {
+      }
+    }
+    function on(win, eventName, handler) {
+      if (!win || typeof win.on !== "function") {
+        return;
+      }
+      try {
+        win.on(eventName, handler);
+      } catch (err) {
+      }
+    }
+    return { available, open, close, on };
+  }
+  function createDownloadAdapter() {
+    function downloadText({ filename, content, mime = "text/octet-stream" }) {
+      const isIE = !!document.documentMode;
+      if (isIE && window.navigator && typeof window.navigator.msSaveBlob === "function") {
+        window.navigator.msSaveBlob(new Blob([content], { type: mime }), filename);
+        return;
+      }
+      const conv = document.createElement("a");
+      conv.setAttribute(
+        "href",
+        "data:" + mime + ";charset=utf-8," + encodeURIComponent(content)
+      );
+      conv.setAttribute("download", filename);
+      conv.style.display = "none";
+      document.body.appendChild(conv);
+      conv.click();
+      document.body.removeChild(conv);
+    }
+    return { downloadText };
+  }
+  function createGeoJsonParserAdapter() {
+    function parseGpx(text) {
+      if (typeof window === "undefined" || typeof window.DOMParser !== "function") {
+        throw new Error("DOMParser indisponible");
+      }
+      if (typeof window.gpx !== "function") {
+        throw new Error("Parser togeojson (gpx) indisponible");
+      }
+      const content = new window.DOMParser().parseFromString(text, "text/xml");
+      return window.gpx(content);
+    }
+    return { parseGpx };
+  }
+  const TURF_SIMPLIFY_FALLBACK = {
+    tolerance: 1e-4,
+    highQuality: true
+  };
+  function createTurfAdapter({ settings }) {
+    function pluginLoaded() {
+      return typeof window !== "undefined" && typeof window.turf !== "undefined" && !!window.turf.simplify;
+    }
+    function simplifyEnabled() {
+      try {
+        const turf = settings && settings.turf;
+        if (!turf || !turf.operations) {
+          return true;
+        }
+        return !!turf.operations.simplify;
+      } catch (err) {
+        return true;
+      }
+    }
+    function simplifyOptions() {
+      const out = {
+        tolerance: TURF_SIMPLIFY_FALLBACK.tolerance,
+        highQuality: TURF_SIMPLIFY_FALLBACK.highQuality
+      };
+      try {
+        const cfg = settings && settings.turf && settings.turf.simplify;
+        if (!cfg) {
+          return out;
+        }
+        const tolerance = parseFloat(cfg.tolerance);
+        if (!isNaN(tolerance) && tolerance >= 0) {
+          out.tolerance = tolerance;
+        }
+        out.highQuality = !!cfg.high_quality;
+      } catch (err) {
+      }
+      return out;
+    }
+    function simplify(feature, options) {
+      if (!pluginLoaded()) {
+        throw new Error("turf.js non chargé");
+      }
+      return window.turf.simplify(feature, options);
+    }
+    return { pluginLoaded, simplifyEnabled, simplifyOptions, simplify };
+  }
+  function createTraceRegistrationAdapter({ context }) {
+    function prepare(layer) {
+      if (typeof window !== "undefined" && typeof window.processLoadedData === "function") {
+        window.processLoadedData(layer);
+        return true;
+      }
+      return false;
+    }
+    function register(layer, tid, label, filename) {
+      const map = context.map;
+      if (map && typeof map.registerTraceLayer === "function") {
+        map.registerTraceLayer(layer, tid, label, filename, false);
+        return true;
+      }
+      if (context.lmap && !context.lmap.hasLayer(layer)) {
+        try {
+          layer.addTo(context.lmap);
+        } catch (err) {
+        }
+      }
+      map.leafletEditTraces = map.leafletEditTraces || {};
+      map.leafletEditTraces[tid] = layer;
+      return true;
+    }
+    return { prepare, register };
+  }
+  const ICON_VALIDATE = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+  const ICON_CANCEL = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+  function createConfirmBarAdapter({ lmap, leaflet }) {
+    let bar = null;
+    function clearState() {
+      try {
+        const le = lmap.leafletEdit || {};
+        if (le.editConfirmBar) {
+          leaflet.removeControl(le.editConfirmBar);
+          le.editConfirmBar = null;
+        }
+      } catch (err) {
+      }
+    }
+    function hide() {
+      if (bar) {
+        leaflet.removeControl(bar);
+        bar = null;
+      }
+      clearState();
+    }
+    function show({ validateTitle, onValidate, cancelTitle, onCancel } = {}) {
+      hide();
+      const L2 = leaflet.getL();
+      if (!L2 || typeof L2.cascadeButtons !== "function") {
+        return null;
+      }
+      leaflet.ensureControlCorner("bottomcenter");
+      bar = L2.cascadeButtons(
+        [
+          {
+            icon: ICON_VALIDATE,
+            title: validateTitle || "Valider",
+            command: () => {
+              try {
+                if (typeof onValidate === "function") {
+                  onValidate();
+                }
+              } catch (err) {
+              }
+            }
+          },
+          {
+            icon: ICON_CANCEL,
+            title: cancelTitle || "Annuler",
+            command: () => {
+              try {
+                if (typeof onCancel === "function") {
+                  onCancel();
+                }
+              } catch (err) {
+              }
+            }
+          }
+        ],
+        {
+          position: "bottomcenter",
+          direction: "horizontal",
+          className: "leaflet-control-editConfirm"
+        }
+      ).addTo(lmap);
+      const le = lmap.leafletEdit = lmap.leafletEdit || {};
+      le.editConfirmBar = bar;
+      return bar;
+    }
+    return { show, hide };
+  }
+  function createStyleEditorAdapter({ lmap, leaflet }) {
+    function available() {
+      const L2 = leaflet.getL();
+      return !!(L2 && L2.control && typeof L2.control.styleEditor === "function");
+    }
+    function ensure(onChanged) {
+      if (!available()) {
+        return null;
+      }
+      try {
+        const le = lmap.leafletEdit = lmap.leafletEdit || {};
+        if (!le.styleEditor) {
+          const L2 = leaflet.getL();
+          const ctl = L2.control.styleEditor({ showTooltip: false });
+          ctl.options.map = lmap;
+          if (typeof ctl.createUi === "function") {
+            ctl.createUi();
+          }
+          le.styleEditor = ctl;
+          if (typeof onChanged === "function") {
+            lmap.on("styleeditor:changed", onChanged);
+          }
+        }
+        return le.styleEditor;
+      } catch (err) {
+        return null;
+      }
+    }
+    function isEnabled() {
+      try {
+        const ctl = lmap.leafletEdit && lmap.leafletEdit.styleEditor;
+        return !!(ctl && typeof ctl.isEnabled === "function" && ctl.isEnabled());
+      } catch (err) {
+        return false;
+      }
+    }
+    function enable(layer) {
+      const ctl = ensure();
+      if (!ctl || typeof ctl.enable !== "function") {
+        return false;
+      }
+      try {
+        ctl.enable(layer);
+        return true;
+      } catch (err) {
+        return false;
+      }
+    }
+    function disable() {
+      try {
+        const ctl = lmap.leafletEdit && lmap.leafletEdit.styleEditor;
+        if (ctl && typeof ctl.disable === "function") {
+          ctl.disable();
+        }
+        return true;
+      } catch (err) {
+        return false;
+      }
+    }
+    function stamp(layer) {
+      try {
+        const L2 = leaflet.getL();
+        if (L2 && typeof L2.stamp === "function") {
+          return L2.stamp(layer);
+        }
+      } catch (err) {
+      }
+      return layer ? layer._leaflet_id : null;
+    }
+    return { available, ensure, isEnabled, enable, disable, stamp };
+  }
   function createToolService({ context, traceStore, adapters, events }) {
     const state = {
       arrows: false,
@@ -869,7 +1282,7 @@ var LeafletEditApp = (function(exports) {
       locateMe
     };
   }
-  function createActionService({ context, traceStore, adapters, events, operations }) {
+  function createActionService({ context, traceStore, adapters, events, services, operations }) {
     function requireCurrent(title, message) {
       const current = traceStore.current();
       if (!current) {
@@ -883,7 +1296,7 @@ var LeafletEditApp = (function(exports) {
         const file = await adapters.filePicker.pickTextFile({
           accept: "." + fileType,
           onLoaded: (contents, selectedFile) => {
-            operations.importTrack(contents, selectedFile);
+            services.import.importTrack(contents, selectedFile);
           }
         });
         if (file) {
@@ -913,7 +1326,7 @@ var LeafletEditApp = (function(exports) {
       if (!current) {
         return false;
       }
-      operations.saveTrace(current);
+      services.save.saveTrace(current);
       events.emit("action:executed", { action: "save", layer: current });
       return true;
     }
@@ -925,7 +1338,7 @@ var LeafletEditApp = (function(exports) {
       }
       updated.forEach((layer) => {
         if (layer) {
-          operations.saveTrace(layer);
+          services.save.saveTrace(layer);
         }
       });
       events.emit("action:executed", { action: "save-all", count: updated.length });
@@ -939,7 +1352,7 @@ var LeafletEditApp = (function(exports) {
       if (!current) {
         return false;
       }
-      operations.exportTrace(current);
+      services.export.exportCurrent(current);
       events.emit("action:executed", { action: "export", layer: current });
       return true;
     }
@@ -951,7 +1364,7 @@ var LeafletEditApp = (function(exports) {
       if (!current) {
         return false;
       }
-      operations.exportTracesSameFile(current);
+      services.export.exportAll(current);
       events.emit("action:executed", { action: "export-all", layer: current });
       return true;
     }
@@ -963,7 +1376,7 @@ var LeafletEditApp = (function(exports) {
       if (!current) {
         return false;
       }
-      operations.exportTracesMerge(current);
+      services.export.exportMerge(current);
       events.emit("action:executed", { action: "export-all-merge", layer: current });
       return true;
     }
@@ -980,7 +1393,7 @@ var LeafletEditApp = (function(exports) {
       if (!current) {
         return false;
       }
-      operations.editTrace(current);
+      services.traceEdit.editTrace(current);
       events.emit("action:executed", { action: "edit", layer: current });
       return true;
     }
@@ -992,7 +1405,7 @@ var LeafletEditApp = (function(exports) {
       if (!current) {
         return false;
       }
-      operations.simplifyTrace(current);
+      services.traceEdit.simplifyTrace(current);
       events.emit("action:executed", { action: "simplify", layer: current });
       return true;
     }
@@ -1004,13 +1417,13 @@ var LeafletEditApp = (function(exports) {
       if (!current) {
         return false;
       }
-      operations.deleteTrace(current);
+      services.traceEdit.deleteTrace(current);
       events.emit("action:executed", { action: "delete", layer: current });
       return true;
     }
     function editStyleInteractive() {
-      if (operations.isStyleEditorActive()) {
-        operations.finishStyleSession(true);
+      if (services.styleSession.isActive()) {
+        services.styleSession.finish(true);
         events.emit("action:executed", { action: "style-finish" });
         return true;
       }
@@ -1021,7 +1434,7 @@ var LeafletEditApp = (function(exports) {
       if (!current) {
         return false;
       }
-      operations.editStyle(current);
+      services.styleSession.open(current);
       events.emit("action:executed", { action: "style", layer: current });
       return true;
     }
@@ -1073,6 +1486,968 @@ var LeafletEditApp = (function(exports) {
       openCurrentFileDetail
     };
   }
+  function createImportService({ context, adapters, events }) {
+    function importTrack(contents, file) {
+      const geojson = adapters.geoJsonParser.parseGpx(contents);
+      let filename = "Import GPX";
+      try {
+        if (file && file.name) {
+          filename = String(file.name);
+        }
+      } catch (errName) {
+      }
+      const distanceMarkers = {
+        lazy: true,
+        offset: 1e3,
+        showAll: 14,
+        cssClass: "leaflet-edit-km-marker",
+        textFunction: (distance) => distance / 1e3 + " km"
+      };
+      const lay = adapters.leaflet.createGeoJsonLayer(geojson, {
+        pointToLayer: (f, latlng) => adapters.leaflet.createCircleMarker(
+          latlng,
+          f.style || { color: "red", weight: 5 }
+        ),
+        distanceMarkers
+      });
+      let imported = 0;
+      lay.eachLayer((value) => {
+        try {
+          const props = value.feature && value.feature.properties || {};
+          const label = props.name || props._label || props.description || filename;
+          const tid = "import-" + Date.now() + "-" + imported + "-" + Math.random().toString(36).slice(2, 7);
+          value.defaultOptions = value.defaultOptions || {};
+          value.defaultOptions.leafletEdit = {
+            nid: context.mapid,
+            tid,
+            revision_id: null,
+            description: label,
+            filename,
+            source_fid: 0,
+            _selected: false,
+            _updated: false,
+            _editable: true,
+            _renderer: "svg"
+          };
+          value.defaultOptions.style = value.defaultOptions.style || value.feature && value.feature.style || null;
+          value.options = value.options || {};
+          value.options.distanceMarkers = value.options.distanceMarkers || distanceMarkers;
+          value.feature = value.feature || { type: "Feature", properties: {}, geometry: null };
+          adapters.traceRegistration.prepare(value);
+          adapters.traceRegistration.register(value, tid, label, filename);
+          imported++;
+        } catch (err) {
+          console.error("[leaflet_edit] importTrack:", err);
+        }
+      });
+      if (!imported && context.lmap) {
+        try {
+          lay.addTo(context.lmap);
+        } catch (errAdd) {
+        }
+      }
+      events.emit("traces:imported", { count: imported, filename });
+      return imported;
+    }
+    return { importTrack };
+  }
+  function escapeHtml(value) {
+    return String(value === void 0 || value === null ? "" : value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+  function traceGeoJSON(layer) {
+    function single() {
+      try {
+        return layer.toGeoJSON();
+      } catch (err) {
+        return null;
+      }
+    }
+    try {
+      const le = layer && layer.defaultOptions && layer.defaultOptions.leafletEdit || {};
+      const parts = le.parts || null;
+      if (!Array.isArray(parts) || parts.length < 2) {
+        return single();
+      }
+      const geoms = [];
+      for (let i = 0; i < parts.length; i++) {
+        let g = null;
+        try {
+          const fj = parts[i] && typeof parts[i].toGeoJSON === "function" ? parts[i].toGeoJSON() : null;
+          g = fj && fj.geometry ? fj.geometry : null;
+        } catch (errPart) {
+          g = null;
+        }
+        if (!g || !g.type || g.coordinates === void 0) {
+          return single();
+        }
+        geoms.push(g);
+      }
+      const kinds = {};
+      geoms.forEach((g) => {
+        kinds[g.type] = true;
+      });
+      let geometry = null;
+      if (kinds.Point && Object.keys(kinds).length === 1) {
+        geometry = { type: "MultiPoint", coordinates: geoms.map((g) => g.coordinates) };
+      } else if (kinds.LineString && Object.keys(kinds).length === 1) {
+        geometry = { type: "MultiLineString", coordinates: geoms.map((g) => g.coordinates) };
+      } else if (kinds.Polygon && Object.keys(kinds).length === 1) {
+        geometry = { type: "MultiPolygon", coordinates: geoms.map((g) => g.coordinates) };
+      } else {
+        geometry = { type: "GeometryCollection", geometries: geoms };
+      }
+      let base = null;
+      try {
+        base = layer.toGeoJSON();
+      } catch (errBase) {
+        base = null;
+      }
+      const out = { type: "Feature", geometry, properties: {} };
+      if (base && base.type === "Feature") {
+        out.properties = base.properties || {};
+      } else if (layer.feature && layer.feature.type === "Feature") {
+        out.properties = layer.feature.properties || {};
+      }
+      return out;
+    } catch (err) {
+      try {
+        return layer.toGeoJSON();
+      } catch (err2) {
+        return null;
+      }
+    }
+  }
+  const LE_STYLE_EDITING = {
+    color: "#666",
+    weight: 5,
+    opacity: 0.7,
+    fillOpacity: 0.7,
+    dashArray: "10 10"
+  };
+  const LE_STYLE_SELECTED = {
+    color: "#6a1b9a",
+    weight: 6,
+    opacity: 1,
+    dashArray: null
+  };
+  const LE_STYLE_UPDATED = {
+    color: "#ff8f00",
+    weight: 5,
+    opacity: 1,
+    dashArray: "4 6"
+  };
+  function saveStyle(feature) {
+    if (!feature || feature.orig_style) {
+      return;
+    }
+    const o = feature.options || {};
+    feature.orig_style = {
+      stroke: o.stroke,
+      color: o.color,
+      weight: o.weight,
+      opacity: o.opacity,
+      lineCap: o.lineCap,
+      lineJoin: o.lineJoin,
+      dashArray: o.dashArray,
+      dashOffset: o.dashOffset,
+      fillColor: o.fillColor,
+      fillOpacity: o.fillOpacity,
+      fillRule: o.fillRule,
+      fill: o.fill
+    };
+  }
+  function isEditing(layer) {
+    try {
+      return !!(layer && layer.pm && typeof layer.pm.enabled === "function" && layer.pm.enabled());
+    } catch (err) {
+      return false;
+    }
+  }
+  function refreshTraceStyle(layer) {
+    if (!layer || typeof layer.setStyle !== "function") {
+      return;
+    }
+    saveStyle(layer);
+    if (isEditing(layer)) {
+      layer.setStyle(LE_STYLE_EDITING);
+    } else if (layer.leafletEditSel) {
+      layer.setStyle(LE_STYLE_SELECTED);
+    } else if (layer.leafletEditUpd) {
+      layer.setStyle(LE_STYLE_UPDATED);
+    } else if (layer.orig_style) {
+      layer.setStyle(layer.orig_style);
+    }
+  }
+  function restoreStyle(feature) {
+    if (!feature) {
+      return;
+    }
+    if (!feature.leafletEditSel && !feature.leafletEditUpd && !isEditing(feature)) {
+      if (feature.orig_style) {
+        feature.setStyle(feature.orig_style);
+        feature.orig_style = void 0;
+        try {
+          delete feature.orig_style;
+        } catch (err) {
+        }
+      }
+      return;
+    }
+    refreshTraceStyle(feature);
+  }
+  function setUpdated(layer) {
+    if (layer) {
+      layer.leafletEditUpd = true;
+      refreshTraceStyle(layer);
+    }
+  }
+  function clearUpdated(layer) {
+    if (layer) {
+      layer.leafletEditUpd = false;
+      refreshTraceStyle(layer);
+    }
+  }
+  function setSelected(layer) {
+    if (layer) {
+      layer.leafletEditSel = true;
+      refreshTraceStyle(layer);
+    }
+  }
+  function clearSelected(layer) {
+    if (layer) {
+      layer.leafletEditSel = false;
+      refreshTraceStyle(layer);
+    }
+  }
+  function deselectAll(traceStore, except) {
+    try {
+      traceStore.each((layer) => {
+        if (except && except._leaflet_id !== void 0 && layer._leaflet_id === except._leaflet_id) {
+          return;
+        }
+        if (except && layer === except) {
+          return;
+        }
+        if (layer.leafletEditSel) {
+          layer.leafletEditSel = false;
+          refreshTraceStyle(layer);
+        }
+      });
+    } catch (err) {
+    }
+  }
+  function selectFeature(traceStore, layer, { duree = 0 } = {}) {
+    if (!layer) {
+      return;
+    }
+    deselectAll(traceStore, layer);
+    setSelected(layer);
+    refreshTraceStyle(layer);
+    if (duree > 0) {
+      setTimeout(() => {
+        if (!layer.leafletEditSel) {
+          return;
+        }
+        clearSelected(layer);
+        refreshTraceStyle(layer);
+      }, duree);
+    }
+  }
+  function flashFeatures(layers, duree = 1e3) {
+    if (!Array.isArray(layers)) {
+      layers = [layers];
+    }
+    layers.forEach((layer) => {
+      if (layer && !layer.orig_style) {
+        saveStyle(layer);
+      }
+    });
+    const colors = ["red", "yellow"];
+    const obj = { tid: 0, layers };
+    let index = 0;
+    function changeColor() {
+      if (index >= colors.length) {
+        index = 0;
+      }
+      layers.forEach((layer) => {
+        if (layer && typeof layer.setStyle === "function") {
+          layer.setStyle({
+            color: colors[index],
+            weight: 5,
+            opacity: 1,
+            dashArray: "10,15"
+          });
+        }
+      });
+      index++;
+      obj.tid = setTimeout(changeColor, 250);
+    }
+    changeColor();
+    setTimeout(() => {
+      clearTimeout(obj.tid);
+      layers.forEach((layer) => restoreStyle(layer));
+    }, duree);
+    return obj;
+  }
+  function cancelFlashFeatures(obj) {
+    if (!obj) {
+      return;
+    }
+    clearTimeout(obj.tid);
+    (obj.layers || []).forEach((layer) => restoreStyle(layer));
+  }
+  function createSaveService({ context, adapters, events }) {
+    const state = { busyModal: null };
+    function showBusy(title, message) {
+      hideBusy();
+      const content = '<div class="leaflet-edit-busy"><div class="leaflet-edit-spinner"></div><p>' + escapeHtml(message || "Veuillez patienter…") + "</p></div>";
+      const win = adapters.windows.open({
+        title: title || "Opération en cours",
+        content,
+        modal: true,
+        visible: false,
+        position: "top",
+        closeButton: false
+      });
+      state.busyModal = win;
+      try {
+        context.editState().busyModal = win;
+      } catch (err) {
+      }
+      return win;
+    }
+    function hideBusy() {
+      const win = state.busyModal;
+      state.busyModal = null;
+      if (win) {
+        adapters.windows.close(win);
+      }
+      try {
+        if (context.editState().busyModal && context.editState().busyModal !== win) {
+          adapters.windows.close(context.editState().busyModal);
+        }
+        context.editState().busyModal = null;
+      } catch (err) {
+      }
+    }
+    async function saveTrace(layer) {
+      if (!layer) {
+        return false;
+      }
+      const le = layer.defaultOptions && layer.defaultOptions.leafletEdit || layer.options && layer.options.leafletEdit || {};
+      const tid = le.tid || layer._geofileTid || null;
+      if (!tid) {
+        adapters.notifications.error("Save", "Trace sans identifiant (rechargez la carte).");
+        return false;
+      }
+      let saveGeojson = null;
+      try {
+        saveGeojson = traceGeoJSON(layer);
+      } catch (errGj) {
+        saveGeojson = null;
+      }
+      if (!saveGeojson) {
+        adapters.notifications.error("Save", "Géométrie illisible (rechargez la carte).");
+        return false;
+      }
+      const fd = new FormData();
+      fd.append("geojson", JSON.stringify(saveGeojson));
+      try {
+        const baseStyle = getTraceBaseStyle(layer);
+        fd.append("style", JSON.stringify({
+          color: baseStyle.color,
+          weight: baseStyle.weight,
+          dashArray: baseStyle.dashArray || null
+        }));
+      } catch (err) {
+      }
+      showBusy("Sauvegarde", "Sauvegarde de la trace en cours…");
+      try {
+        const saveBase = adapters.http.endpoint("saveTrace", "/leaflet-edit/trace").split("?")[0];
+        let saveUrl = saveBase + "/" + tid;
+        saveUrl = await adapters.http.ensureCsrfToken(saveUrl);
+        const response = await adapters.http.postForm(saveUrl, fd);
+        hideBusy();
+        if (response && response.success) {
+          adapters.notifications.success("Save", "Saved (révision " + response.revision_id + ")");
+          try {
+            layer.defaultOptions.leafletEdit.revision_id = response.revision_id;
+          } catch (errRev) {
+          }
+          clearUpdated(layer);
+          events.emit("trace:saved", { layer, response });
+          return true;
+        }
+        adapters.notifications.error(
+          "Save",
+          "file not uploaded: " + (response && response.message || "?")
+        );
+        return false;
+      } catch (err) {
+        hideBusy();
+        let detail = "";
+        try {
+          const resp = err && err.response ? err.response : null;
+          if (resp && (resp.message || resp.error)) {
+            detail = " - " + (resp.message || resp.error);
+          }
+        } catch (errDetail) {
+        }
+        adapters.notifications.error(
+          "Save",
+          "file not uploaded (" + (err && err.status || "?") + ")" + detail
+        );
+        return false;
+      }
+    }
+    return { saveTrace, showBusy, hideBusy };
+  }
+  function createExportService({ traceStore, adapters, events }) {
+    function layerLe(layer) {
+      return layer.defaultOptions && layer.defaultOptions.leafletEdit || layer.options && layer.options.leafletEdit || {};
+    }
+    function layerType(layer) {
+      try {
+        return layer.feature && layer.feature.properties && layer.feature.properties.type || "";
+      } catch (err) {
+        return "";
+      }
+    }
+    function downloadResponse(response) {
+      const documents = response && Array.isArray(response.gpx) ? response.gpx : [];
+      documents.forEach((g) => {
+        const filename = g.filename + ".gpx";
+        adapters.download.downloadText({ filename, content: g.gpx });
+        adapters.notifications.success("Export GPX", "Export " + filename + " OK");
+      });
+      return documents.length > 0;
+    }
+    async function postExport(url, data, layer) {
+      const fd = new FormData();
+      fd.append("geojson", JSON.stringify(data));
+      fd.append("filename", layer.defaultOptions.leafletEdit.filename);
+      fd.append("description", layer.defaultOptions.leafletEdit.description);
+      const response = await adapters.http.postForm(url, fd);
+      return downloadResponse(response);
+    }
+    async function exportCurrent(layer) {
+      if (!layer) {
+        return false;
+      }
+      selectFeature(traceStore, layer, { duree: 5e3 });
+      try {
+        const url = adapters.http.endpoint("exportGpx", "/leaflet-edit/export-gpx");
+        const ok = await postExport(url, [{ geojson: traceGeoJSON(layer), type: layerType(layer) }], layer);
+        events.emit("trace:exported", { mode: "current", layer });
+        return ok;
+      } catch (err) {
+        adapters.notifications.error("Export GPX", "Export KO");
+        return false;
+      }
+    }
+    async function exportAll(layer) {
+      if (!layer) {
+        return false;
+      }
+      const curSource = layerLe(layer).filename || "";
+      const leafletid = layer._leaflet_id;
+      const data = [{
+        geojson: traceGeoJSON(layer),
+        type: layerType(layer)
+      }];
+      selectFeature(traceStore, layer, { duree: 1e4 });
+      traceStore.each((value) => {
+        if (!value || value._leaflet_id === leafletid) {
+          return;
+        }
+        if (!value.feature || typeof value.toGeoJSON !== "function") {
+          return;
+        }
+        if ((layerLe(value).filename || "") !== curSource) {
+          return;
+        }
+        data.push({
+          geojson: traceGeoJSON(value),
+          type: layerType(value)
+        });
+        selectFeature(traceStore, value, { duree: 1e4 });
+      });
+      try {
+        const url = adapters.http.endpoint("exportGpx", "/leaflet-edit/export-gpx");
+        const ok = await postExport(url, data, layer);
+        events.emit("trace:exported", { mode: "all", layer, count: data.length });
+        return ok;
+      } catch (err) {
+        adapters.notifications.error("Export GPX", "Export KO");
+        return false;
+      }
+    }
+    async function exportMerge(layer) {
+      if (!layer) {
+        return false;
+      }
+      const curSource = layerLe(layer).filename || "";
+      const data = [];
+      traceStore.each((lvalue) => {
+        if (!lvalue || typeof lvalue.toGeoJSON !== "function" || !lvalue.feature) {
+          return;
+        }
+        if ((layerLe(lvalue).filename || "") !== curSource) {
+          return;
+        }
+        let props = {};
+        try {
+          props = lvalue.feature.properties || {};
+        } catch (errProps) {
+        }
+        data.push({
+          geojson: traceGeoJSON(lvalue),
+          type: props.type || "",
+          properties: JSON.stringify(layer.feature.properties) || "",
+          color: lvalue.options && lvalue.options.color || "",
+          width: lvalue.options && lvalue.options.weight || ""
+        });
+        selectFeature(traceStore, lvalue, { duree: 1e4 });
+      });
+      try {
+        const url = adapters.http.endpoint("exportGpxMerge", "/leaflet-edit/export-gpx-merge");
+        const ok = await postExport(url, data, layer);
+        events.emit("trace:exported", { mode: "merge", layer, count: data.length });
+        return ok;
+      } catch (err) {
+        adapters.notifications.error("Export GPX", "Export KO");
+        return false;
+      }
+    }
+    return { exportCurrent, exportAll, exportMerge };
+  }
+  function cloneLatLngs(layer) {
+    try {
+      return JSON.parse(JSON.stringify(layer.getLatLngs()));
+    } catch (err) {
+      return layer.getLatLngs();
+    }
+  }
+  function createTraceEditService({
+    context,
+    traceStore,
+    adapters,
+    toolService,
+    styleSession,
+    events
+  }) {
+    function showEditConfirmBar(layer) {
+      adapters.confirmBar.show({
+        validateTitle: "Valider les modifications",
+        onValidate: () => finishEdit(layer, true),
+        cancelTitle: "Annuler les modifications",
+        onCancel: () => finishEdit(layer, false)
+      });
+    }
+    function editTrace(layer) {
+      if (!layer) {
+        return false;
+      }
+      try {
+        if (styleSession && styleSession.isActive()) {
+          styleSession.finish(true);
+        }
+      } catch (errStyle) {
+      }
+      if (!layer.leafletEditOrigLatLngs) {
+        layer.leafletEditOrigLatLngs = cloneLatLngs(layer);
+      }
+      const started = adapters.geoman.enableEdit(layer, {
+        allowSelfIntersection: true,
+        allowEditing: true,
+        snapDistance: 10,
+        moveVertexValidation: () => true,
+        removeVertexValidation: () => true,
+        allowRemoval: false,
+        allowCutting: false,
+        addVertexOn: "click",
+        limitMarkersToCount: 25,
+        removeVertexOn: "dblclick"
+      });
+      if (!started) {
+        return false;
+      }
+      refreshTraceStyle(layer);
+      toolService.clearArrows(layer);
+      showEditConfirmBar(layer);
+      events.emit("trace:edit-started", { layer });
+      return true;
+    }
+    function finishEdit(layer, save) {
+      if (!layer) {
+        return false;
+      }
+      if (save === false) {
+        try {
+          if (layer.leafletEditOrigLatLngs) {
+            layer.setLatLngs(layer.leafletEditOrigLatLngs);
+          }
+        } catch (err) {
+          console.error("[leaflet_edit] cancel edit:", err);
+        }
+      } else if (save === true) {
+        setUpdated(layer);
+      }
+      layer.leafletEditOrigLatLngs = null;
+      try {
+        delete layer.leafletEditOrigLatLngs;
+      } catch (errDel) {
+      }
+      adapters.geoman.disableEdit(layer);
+      refreshTraceStyle(layer);
+      adapters.confirmBar.hide();
+      toolService.refreshArrows(layer);
+      events.emit("trace:edit-finished", { layer, save: save === true });
+      return true;
+    }
+    function simplifyTrace(layer) {
+      console.log("Simplify");
+      if (!layer) {
+        return false;
+      }
+      if (!adapters.turf.pluginLoaded()) {
+        console.error("[leaflet_edit] turf.js non chargé, simplification impossible.");
+        adapters.notifications.error("Simplify", "Librairie turf.js non chargée.");
+        return false;
+      }
+      if (!adapters.turf.simplifyEnabled()) {
+        adapters.notifications.warning(
+          "Simplify",
+          "Opération désactivée dans la configuration du type de contenu."
+        );
+        return false;
+      }
+      const options = adapters.turf.simplifyOptions();
+      let simplified = null;
+      try {
+        simplified = adapters.turf.simplify(layer.toGeoJSON(), {
+          tolerance: options.tolerance,
+          highQuality: options.highQuality
+        });
+      } catch (errTurf) {
+        console.error("[leaflet_edit] simplify:", errTurf);
+        adapters.notifications.error("Simplify", "Simplification impossible.");
+        return false;
+      }
+      const b = adapters.leaflet.createGeoJsonLayer(simplified);
+      if (b.getLayers().length === 1) {
+        const before = layer.getLatLngs();
+        const beforeElem = before[before.length - 1].length;
+        layer.setLatLngs(b.getLayers()[0].getLatLngs());
+        const afterElem = layer.getLatLngs()[before.length - 1].length;
+        setUpdated(layer);
+        toolService.refreshArrows(layer);
+        adapters.notifications.success(
+          "Simplify",
+          "Path simplified (" + beforeElem + " => " + afterElem + ")"
+        );
+        events.emit("trace:simplified", { layer, before: beforeElem, after: afterElem });
+        return true;
+      }
+      adapters.notifications.warning(
+        "Simplify",
+        "not simplified, number of layers " + b.getLayers().length
+      );
+      return false;
+    }
+    function deleteTrace(layer) {
+      if (!layer) {
+        return false;
+      }
+      const flashObj = flashFeatures([layer], 1e5);
+      const cleanup = () => cancelFlashFeatures(flashObj);
+      const win = adapters.windows.open({
+        title: "Suppression trace",
+        content: "<b>Vraiment supprimer cette trace ?</b>",
+        modal: true,
+        visible: false,
+        position: "top",
+        prompt: {
+          buttonOK: "Ok",
+          buttonCancel: "Cancel",
+          callback: () => {
+            cleanup();
+            adapters.leaflet.removeLayer(layer);
+            events.emit("trace:deleted", { layer });
+          }
+        }
+      });
+      if (!win) {
+        cleanup();
+        adapters.notifications.error("Delete", "Fenêtre de confirmation indisponible.");
+        return false;
+      }
+      adapters.windows.on(win, "close hide", cleanup);
+      return true;
+    }
+    return {
+      editTrace,
+      finishEdit,
+      showEditConfirmBar,
+      simplifyTrace,
+      deleteTrace
+    };
+  }
+  const STYLE_PATH_KEYS = [
+    "stroke",
+    "color",
+    "weight",
+    "opacity",
+    "lineCap",
+    "lineJoin",
+    "dashArray",
+    "dashOffset",
+    "fill",
+    "fillColor",
+    "fillOpacity",
+    "fillRule"
+  ];
+  function cloneJson(value, fallback) {
+    try {
+      return JSON.parse(JSON.stringify(value));
+    } catch (err) {
+      return fallback;
+    }
+  }
+  function extractPathStyle(layer) {
+    let out = null;
+    try {
+      const options = layer && layer.options || {};
+      STYLE_PATH_KEYS.forEach((key) => {
+        if (typeof options[key] !== "undefined" && options[key] !== null) {
+          out = out || {};
+          out[key] = options[key];
+        }
+      });
+    } catch (err) {
+    }
+    return out;
+  }
+  function createStyleSessionService({
+    context,
+    traceStore,
+    adapters,
+    toolService,
+    events
+  }) {
+    const state = { layer: null, snapshot: null };
+    function legacyState() {
+      return context.editState();
+    }
+    function syncLegacy() {
+      try {
+        const le = legacyState();
+        le.styleLayer = state.layer;
+        le.styleSnapshot = state.snapshot;
+      } catch (err) {
+      }
+    }
+    function resolveLayer(event) {
+      try {
+        const registry = context.traces();
+        const lid = event && event._leaflet_id;
+        if (lid) {
+          const found = Object.values(registry).find((layer) => {
+            try {
+              return layer && adapters.styleEditor.stamp(layer) === lid;
+            } catch (err2) {
+              return false;
+            }
+          });
+          if (found) {
+            return found;
+          }
+        }
+      } catch (err) {
+      }
+      try {
+        const launched = legacyState().styleLayer;
+        if (launched) {
+          return launched;
+        }
+      } catch (err3) {
+      }
+      if (state.layer) {
+        return state.layer;
+      }
+      return null;
+    }
+    function handleChanged(event) {
+      const layer = resolveLayer(event);
+      if (!layer) {
+        return;
+      }
+      const style = extractPathStyle(layer);
+      if (!style) {
+        return;
+      }
+      layer.defaultOptions = layer.defaultOptions || {};
+      layer.defaultOptions.style = Object.assign({}, layer.defaultOptions.style || {}, style);
+      try {
+        layer.orig_style = Object.assign({}, layer.orig_style || {}, style);
+      } catch (err) {
+      }
+      layer.leafletEditUpd = true;
+      events.emit("trace:style-changed", { layer });
+    }
+    function ensureEditor() {
+      if (!adapters.styleEditor.available()) {
+        adapters.notifications.error(
+          "Style interactif",
+          "Librairie StyleEditor non chargée."
+        );
+        return null;
+      }
+      const ctl = adapters.styleEditor.ensure(handleChanged);
+      if (!ctl) {
+        adapters.notifications.error("Style interactif", "Librairie StyleEditor non chargée.");
+      }
+      return ctl;
+    }
+    function isActive() {
+      return adapters.styleEditor.isEnabled();
+    }
+    function showStyleConfirmBar() {
+      adapters.confirmBar.show({
+        validateTitle: "Valider le style",
+        onValidate: () => finish(true),
+        cancelTitle: "Annuler le style",
+        onCancel: () => finish(false)
+      });
+    }
+    function open(layer) {
+      if (!layer) {
+        adapters.notifications.warning(
+          "Style interactif",
+          "Touchez d'abord une trace sur la carte."
+        );
+        return false;
+      }
+      if (adapters.geoman.isBusy(traceStore.list())) {
+        adapters.notifications.warning(
+          "Style interactif",
+          "Terminez d'abord l'édition géométrique en cours."
+        );
+        return false;
+      }
+      const ctl = ensureEditor();
+      if (!ctl) {
+        return false;
+      }
+      let snapshot = null;
+      try {
+        snapshot = {
+          style: cloneJson(layer.defaultOptions && layer.defaultOptions.style || {}, {}),
+          orig: layer.orig_style ? cloneJson(layer.orig_style, null) : null,
+          hasOrig: !!layer.orig_style,
+          options: extractPathStyle(layer) || {},
+          updated: !!layer.leafletEditUpd
+        };
+      } catch (errSnap) {
+        snapshot = null;
+      }
+      state.layer = layer;
+      state.snapshot = snapshot;
+      syncLegacy();
+      try {
+        const baseStyle = getTraceBaseStyle(layer);
+        if (baseStyle && typeof baseStyle === "object") {
+          const cleanStyle = {};
+          Object.keys(baseStyle).forEach((key) => {
+            if (baseStyle[key] !== void 0 && baseStyle[key] !== null) {
+              cleanStyle[key] = baseStyle[key];
+            }
+          });
+          if (!("dashArray" in cleanStyle)) {
+            cleanStyle.dashArray = null;
+          }
+          layer.setStyle(cleanStyle);
+        }
+      } catch (errBase) {
+      }
+      if (!adapters.styleEditor.enable(layer)) {
+        state.layer = null;
+        state.snapshot = null;
+        syncLegacy();
+        adapters.notifications.error(
+          "Style interactif",
+          "Ouverture impossible sur cette trace."
+        );
+        return false;
+      }
+      showStyleConfirmBar();
+      adapters.notifications.info(
+        "Style interactif",
+        "Modifiez le style dans le panneau, puis Validez (rond vert) ou Annulez (croix rouge) en bas de carte."
+      );
+      events.emit("trace:style-started", { layer });
+      return true;
+    }
+    function finish(commit) {
+      let le = null;
+      try {
+        le = legacyState();
+      } catch (err) {
+      }
+      const layer = state.layer || le && le.styleLayer || null;
+      const snapshot = state.snapshot || le && le.styleSnapshot || null;
+      if (commit === false && layer && snapshot) {
+        try {
+          layer.defaultOptions = layer.defaultOptions || {};
+          layer.defaultOptions.style = cloneJson(snapshot.style || {}, {});
+          if (snapshot.hasOrig) {
+            layer.orig_style = cloneJson(snapshot.orig, {});
+          } else {
+            layer.orig_style = void 0;
+            try {
+              delete layer.orig_style;
+            } catch (errDel) {
+            }
+          }
+          layer.setStyle(cloneJson(snapshot.options || {}, {}));
+          layer.leafletEditUpd = !!snapshot.updated;
+          refreshTraceStyle(layer);
+        } catch (errRevert) {
+        }
+        adapters.notifications.info("Style interactif", "Modifications de style annulées.");
+      } else if (commit !== false) {
+        try {
+          if (layer) {
+            toolService.refreshArrows(layer);
+          }
+        } catch (errArrows) {
+        }
+        adapters.notifications.info(
+          "Style interactif",
+          "Style validé — pensez à Save pour persister."
+        );
+      }
+      adapters.styleEditor.disable();
+      state.layer = null;
+      state.snapshot = null;
+      try {
+        const current = legacyState();
+        current.styleLayer = null;
+        current.styleSnapshot = null;
+      } catch (errState) {
+      }
+      adapters.confirmBar.hide();
+      events.emit("trace:style-finished", { layer, commit: commit !== false });
+      return true;
+    }
+    return {
+      ensureEditor,
+      isActive,
+      open,
+      finish,
+      showStyleConfirmBar
+    };
+  }
   function createLegacyOperations() {
     function callGlobal(name, ...args) {
       const fn = typeof window !== "undefined" && typeof window[name] === "function" ? window[name] : null;
@@ -1082,20 +2457,9 @@ var LeafletEditApp = (function(exports) {
       return fn(...args);
     }
     return {
-      importTrack: (contents, file) => callGlobal("importTrack", contents, file),
-      saveTrace: (layer) => callGlobal("saveEntity", { relatedTarget: layer, latlng: null }),
-      exportTrace: (layer) => callGlobal("exportGPX", { relatedTarget: layer, latlng: null }),
-      exportTracesSameFile: (layer) => callGlobal("exportGPXAll", { relatedTarget: layer, latlng: null }),
-      exportTracesMerge: (layer) => callGlobal("exportGPXAllMerge", { relatedTarget: layer, latlng: null }),
-      editTrace: (layer) => callGlobal("editLayer", { relatedTarget: layer, latlng: null }),
-      simplifyTrace: (layer) => callGlobal("simplify", { relatedTarget: layer, latlng: null }),
-      deleteTrace: (layer) => callGlobal("deleteLay", { relatedTarget: layer, latlng: null }),
       openNewTraceDialog: () => callGlobal("openNewTraceDialog"),
       showTraceInfo: (layer) => callGlobal("showTraceInfo", { relatedTarget: layer, latlng: null }),
-      editStyle: (layer) => callGlobal("editStyleInteractive", { relatedTarget: layer, latlng: null }),
-      openFileDetail: (fid) => callGlobal("openFileDetail", fid),
-      isStyleEditorActive: () => callGlobal("isStyleEditorActive"),
-      finishStyleSession: (commit) => callGlobal("finishStyleSession", commit)
+      openFileDetail: (fid) => callGlobal("openFileDetail", fid)
     };
   }
   function createLeafletEditApp({ mapid, map, settings }) {
@@ -1113,6 +2477,14 @@ var LeafletEditApp = (function(exports) {
       notifications
     });
     const filePicker = createFilePickerAdapter();
+    const http = createHttpAdapter({ context });
+    const windows = createWindowAdapter({ lmap: context.lmap, leaflet });
+    const download = createDownloadAdapter();
+    const geoJsonParser = createGeoJsonParserAdapter();
+    const turf = createTurfAdapter({ settings: context.settings });
+    const traceRegistration = createTraceRegistrationAdapter({ context });
+    const confirmBar = createConfirmBarAdapter({ lmap: context.lmap, leaflet });
+    const styleEditor = createStyleEditorAdapter({ lmap: context.lmap, leaflet });
     const adapters = {
       leaflet,
       notifications,
@@ -1121,7 +2493,15 @@ var LeafletEditApp = (function(exports) {
       distanceMarkers,
       fullscreen,
       locate,
-      filePicker
+      filePicker,
+      http,
+      windows,
+      download,
+      geoJsonParser,
+      turf,
+      traceRegistration,
+      confirmBar,
+      styleEditor
     };
     const traceStore = createTraceStore({ context });
     const toolService = createToolService({
@@ -1130,12 +2510,34 @@ var LeafletEditApp = (function(exports) {
       adapters,
       events
     });
+    const styleSession = createStyleSessionService({
+      context,
+      traceStore,
+      adapters,
+      toolService,
+      events
+    });
+    const services = {
+      import: createImportService({ context, adapters, events }),
+      save: createSaveService({ context, adapters, events }),
+      export: createExportService({ traceStore, adapters, events }),
+      styleSession,
+      traceEdit: createTraceEditService({
+        context,
+        traceStore,
+        adapters,
+        toolService,
+        styleSession,
+        events
+      })
+    };
     const operations = createLegacyOperations();
     const actions = createActionService({
       context,
       traceStore,
       adapters,
       events,
+      services,
       operations
     });
     leaflet.onMapInteraction(() => events.emit("map:interaction"));
@@ -1148,6 +2550,7 @@ var LeafletEditApp = (function(exports) {
       adapters,
       traceStore,
       toolService,
+      services,
       actions,
       operations,
       leaflet,

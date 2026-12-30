@@ -689,21 +689,6 @@ function isKmPointsEnabled() {
 // Lancement : barre métier "Style interactif" ou menu contextuel (la
 // trace courante ou visée). La librairie est chargée en dur par
 // LeafletEditService (plus d'option 'styleeditor' dans la config).
-var LE_STYLE_PATH_KEYS = [
-  "stroke",
-  "color",
-  "weight",
-  "opacity",
-  "lineCap",
-  "lineJoin",
-  "dashArray",
-  "dashOffset",
-  "fill",
-  "fillColor",
-  "fillOpacity",
-  "fillRule",
-];
-
 // Monte (une fois) le contrôle StyleEditor et branche le signal.
 // Usage programmatique doc : L.control.styleEditor() + enable(layer),
 // SANS addControl : aucun bouton carte n'est créé. On rejoue uniquement
@@ -712,275 +697,45 @@ var LE_STYLE_PATH_KEYS = [
 // du DOM, donc invisible par construction, sans CSS spécifique).
 // Point d'entrée unique = barre métier / menu contextuel.
 function ensureStyleEditor() {
-  try {
-    if (typeof L === "undefined" || !L.control || typeof L.control.styleEditor !== "function") {
-      leafletEditNotify(
-        "error",
-        "Style interactif",
-        "Librairie StyleEditor non chargée."
-      );
-      return null;
-    }
-    if (!map || !map.lMap) {
-      return null;
-    }
-    map.lMap.leafletEdit = map.lMap.leafletEdit || {};
-    if (!map.lMap.leafletEdit.styleEditor) {
-      // Pas de tooltip "Cliquez sur l'élément..." : la trace est déjà
-      // choisie (barre métier / menu contextuel), le formulaire s'ouvre
-      // directement dessus.
-      var ctl = L.control.styleEditor({ showTooltip: false });
-      ctl.options.map = map.lMap;
-      ctl.createUi();
-      map.lMap.leafletEdit.styleEditor = ctl;
-      map.lMap.on("styleeditor:changed", onStyleEditorChanged);
-    }
-    return map.lMap.leafletEdit.styleEditor;
-  } catch (err) {
-    return null;
-  }
+  var app = leafletEditCoreApp();
+  return (app && app.services.styleSession)
+    ? app.services.styleSession.ensureEditor()
+    : null;
 }
 
 // Le panneau StyleEditor est-il ouvert (mode édition) ?
 function isStyleEditorActive() {
-  try {
-    var ctl = map && map.lMap && map.lMap.leafletEdit && map.lMap.leafletEdit.styleEditor;
-    return !!(ctl && typeof ctl.isEnabled === "function" && ctl.isEnabled());
-  } catch (err) {
-    return false;
-  }
+  var app = leafletEditCoreApp();
+  return !!(app && app.services.styleSession && app.services.styleSession.isActive());
 }
 
 // Une édition géométrique Geoman est-elle en cours (édition ou dessin) ?
 function isGeomanBusy() {
-  try {
-    if (!map || !map.lMap) {
-      return false;
-    }
-    var pm = map.lMap.pm;
-    if (pm && pm.Draw && typeof pm.Draw.getActiveShape === "function" && pm.Draw.getActiveShape()) {
-      return true;
-    }
-    var traces = map.leafletEditTraces || {};
-    return Object.values(traces).some(function (l) {
-      try {
-        return !!(l && l.pm && typeof l.pm.enabled === "function" && l.pm.enabled());
-      } catch (err) {
-        return false;
-      }
-    });
-  } catch (err2) {
+  var app = leafletEditCoreApp();
+  return !!(app && app.adapters.geoman && app.adapters.geoman.isBusy(app.traceStore.list()));
+}
+
+// Ouvre le StyleEditor sur une trace explicite (menu contextuel / popup)
+// ou délègue l'action courante (toggle / trace courante) au core.
+function editStyleInteractive(e) {
+  var app = leafletEditCoreApp();
+  if (!app) {
+    return;
+  }
+  var layer = (e && e.relatedTarget) || null;
+  if (layer) {
+    return app.services.styleSession.open(layer);
+  }
+  return app.actions.editStyleInteractive();
+}
+
+// Termine la session de style (valide ou restaure le snapshot).
+function finishStyleSession(commit) {
+  var app = leafletEditCoreApp();
+  if (!app) {
     return false;
   }
-}
-
-// Ouvre le StyleEditor sur une trace (courante si non précisée).
-// Barre métier sans trace (appel sans couche) alors que le mode est déjà
-// actif : quitte le mode style. Le bouton natif étant retiré au montage,
-// la barre métier est l'unique interrupteur (entrée + sortie). Un appel
-// AVEC couche explicite (menu contextuel, popup tactile) ouvre toujours
-// le formulaire sur cette couche, même si le mode est déjà actif.
-// Une barre Valider (rond vert) / Annuler (croix rouge) s'affiche en bas
-// de carte pendant la session (voir showStyleConfirmBar).
-function editStyleInteractive(e) {
-  var layer = (e && e.relatedTarget) || null;
-  if (!layer && typeof isStyleEditorActive === "function" && isStyleEditorActive()) {
-    if (typeof finishStyleSession === "function") {
-      finishStyleSession(true);
-    }
-    return;
-  }
-  if (!layer && typeof getCurrentTrace === "function") {
-    try {
-      layer = getCurrentTrace();
-    } catch (err) {}
-  }
-  if (!layer) {
-    leafletEditNotify("warning", "Style interactif", "Touchez d'abord une trace sur la carte.");
-    return;
-  }
-  if (typeof isGeomanBusy === "function" && isGeomanBusy()) {
-    leafletEditNotify("warning", "Style interactif", "Terminez d'abord l'édition géométrique en cours.");
-    return;
-  }
-  var ctl = ensureStyleEditor();
-  if (!ctl) {
-    return;
-  }
-  // Snapshot pour "Annuler" : style persisté + style d'origine + flag.
-  try {
-    map.lMap.leafletEdit.styleSnapshot = {
-      style: JSON.parse(JSON.stringify((layer.defaultOptions && layer.defaultOptions.style) || {})),
-      orig: layer.orig_style ? JSON.parse(JSON.stringify(layer.orig_style)) : null,
-      hasOrig: !!layer.orig_style,
-      options: extractLeafletPathStyle(layer) || {},
-      updated: !!layer.leafletEditUpd,
-    };
-  } catch (errSnap) {
-    map.lMap.leafletEdit.styleSnapshot = null;
-  }
-  map.lMap.leafletEdit.styleLayer = layer;
-  // Le formulaire du StyleEditor s'initialise depuis le style VIVANT de
-  // la couche : une trace sélectionnée y présenterait son violet de
-  // surbrillance (et sa largeur) au lieu de son vrai style. On pose
-  // d'abord le style PROPRE (persisté), comme les autres formulaires.
-  // La surbrillance revient en fin de session si besoin
-  // (finishStyleSession(false) appelle refreshTraceStyle()).
-  try {
-    if (typeof getTraceBaseStyle === "function") {
-      var baseSt = getTraceBaseStyle(layer);
-      if (baseSt && typeof baseSt === "object") {
-        var cleanSt = {};
-        Object.keys(baseSt).forEach(function (k) {
-          if (baseSt[k] !== undefined && baseSt[k] !== null) {
-            cleanSt[k] = baseSt[k];
-          }
-        });
-        // dashArray null = trait continu (convention des formulaires).
-        if (!("dashArray" in cleanSt)) {
-          cleanSt.dashArray = null;
-        }
-        layer.setStyle(cleanSt);
-      }
-    }
-  } catch (errBase) {}
-  try {
-    ctl.enable(layer);
-  } catch (err2) {
-    leafletEditNotify("error", "Style interactif", "Ouverture impossible sur cette trace.");
-    return;
-  }
-  if (typeof showStyleConfirmBar === "function") {
-    showStyleConfirmBar();
-  }
-  leafletEditNotify(
-    "info",
-    "Style interactif",
-    "Modifiez le style dans le panneau, puis Validez (rond vert) ou Annulez (croix rouge) en bas de carte."
-  );
-}
-
-// Termine la session de style. commit=false : restaure le snapshot
-// (style persisté + origine + flag + visuel). Sinon garde le style
-// appliqué en direct. Ferme le panneau et la barre de confirmation.
-function finishStyleSession(commit) {
-  var le = null;
-  try {
-    le = map && map.lMap && map.lMap.leafletEdit;
-  } catch (err) {}
-  if (!le) {
-    return;
-  }
-  var layer = le.styleLayer || null;
-  var snap = le.styleSnapshot || null;
-  if (commit === false && layer && snap) {
-    try {
-      layer.defaultOptions = layer.defaultOptions || {};
-      layer.defaultOptions.style = JSON.parse(JSON.stringify(snap.style || {}));
-      if (snap.hasOrig) {
-        layer.orig_style = JSON.parse(JSON.stringify(snap.orig));
-      } else {
-        layer.orig_style = undefined;
-        try {
-          delete layer.orig_style;
-        } catch (errDel) {}
-      }
-      layer.setStyle(JSON.parse(JSON.stringify(snap.options || {})));
-      layer.leafletEditUpd = !!snap.updated;
-      if (typeof refreshTraceStyle === "function") {
-        refreshTraceStyle(layer);
-      }
-    } catch (errRevert) {}
-    leafletEditNotify("info", "Style interactif", "Modifications de style annulées.");
-  } else if (commit !== false) {
-    // La couleur a pu changer : recalcule le contraste des flèches.
-    try {
-      if (layer && typeof refreshArrows === "function") {
-        refreshArrows(layer);
-      }
-    } catch (errArrows) {}
-    leafletEditNotify("info", "Style interactif", "Style validé — pensez à Save pour persister.");
-  }
-  try {
-    if (le.styleEditor && typeof le.styleEditor.disable === "function") {
-      le.styleEditor.disable();
-    }
-  } catch (errOff) {}
-  le.styleLayer = null;
-  le.styleSnapshot = null;
-  if (typeof hideEditConfirmBar === "function") {
-    hideEditConfirmBar();
-  }
-}
-
-// Résout la trace visée par un événement 'styleeditor:changed'.
-// L'événement transporte une COPIE des propriétés de la couche : on
-// retrouve la vraie couche via son identifiant Leaflet, vérifié dans
-// le registre des traces (repli : couche de lancement explicite).
-function resolveStyleLayer(e) {
-  try {
-    var registry = (map && map.leafletEditTraces) || {};
-    var lid = e && e._leaflet_id;
-    if (lid) {
-      var found = Object.values(registry).filter(function (l) {
-        try {
-          return l && typeof L !== "undefined" && L.stamp(l) === lid;
-        } catch (err2) {
-          return false;
-        }
-      })[0];
-      if (found) {
-        return found;
-      }
-    }
-  } catch (err) {}
-  try {
-    var launched = map && map.lMap && map.lMap.leafletEdit && map.lMap.leafletEdit.styleLayer;
-    if (launched) {
-      return launched;
-    }
-  } catch (err3) {}
-  return null;
-}
-
-// Extrait le style de chemin courant d'une couche (mêmes clés que
-// saveStyle()). null si rien d'exploitable (ex. marqueur icône).
-function extractLeafletPathStyle(layer) {
-  var out = null;
-  try {
-    var options = (layer && layer.options) || {};
-    LE_STYLE_PATH_KEYS.forEach(function (key) {
-      if (typeof options[key] !== "undefined" && options[key] !== null) {
-        out = out || {};
-        out[key] = options[key];
-      }
-    });
-  } catch (err) {}
-  return out;
-}
-
-// Signal 'styleeditor:changed' : récupère le style et marque à sauver,
-// SANS toucher au visuel. Surtout pas de setUpdated()/refreshTraceStyle()
-// ici : le style d'état orange écraserait le réglage en cours (chaque
-// curseur semblerait mort car immédiatement réinitialisé). Le flag seul
-// suffit à proposer la sauvegarde ; le style choisi reste affiché tel quel.
-function onStyleEditorChanged(e) {
-  var layer = resolveStyleLayer(e);
-  if (!layer) {
-    return;
-  }
-  var style = extractLeafletPathStyle(layer);
-  if (!style) {
-    return;
-  }
-  layer.defaultOptions = layer.defaultOptions || {};
-  layer.defaultOptions.style = Object.assign({}, layer.defaultOptions.style || {}, style);
-  // Mémorise comme style d'origine (sinon la désélection restaurerait
-  // l'ancien style, et Save persisterait l'ancien via getTraceBaseStyle).
-  try {
-    layer.orig_style = Object.assign({}, layer.orig_style || {}, style);
-  } catch (err) {}
-  layer.leafletEditUpd = true;
+  return app.services.styleSession.finish(commit);
 }
 
 // Flèches de sens des traces (barre Outils), via core/adapters.
@@ -1137,77 +892,19 @@ function showCoordinates(e) {
 }
 
 function editLayer(e) {
-  // Une session de style en cours libère la barre de confirmation et le
-  // panneau (style gardé tel quel) avant l'édition géométrique.
-  try {
-    if (typeof isStyleEditorActive === "function" && isStyleEditorActive() && typeof finishStyleSession === "function") {
-      finishStyleSession(true);
-    }
-  } catch (errStyle) {}
-  var layer = e.relatedTarget;
-  // Mémorise les positions d'origine pour une annulation éventuelle.
-  if (!layer.leafletEditOrigLatLngs) {
-    try {
-      layer.leafletEditOrigLatLngs = JSON.parse(JSON.stringify(layer.getLatLngs()));
-    } catch (err) {
-      layer.leafletEditOrigLatLngs = layer.getLatLngs();
-    }
+  var app = leafletEditCoreApp();
+  if (!app) {
+    return false;
   }
-  layer.pm.enable({
-    allowSelfIntersection: true,
-    allowEditing: true,
-    snapDistance: 10,
-    moveVertexValidation: moveValidation,
-    removeVertexValidation: removeValidation,
-    allowRemoval: false,
-    allowCutting: false,
-    addVertexOn: "click",
-    limitMarkersToCount: 25,
-    removeVertexOn: "dblclick",
-  });
-  // Style d'édition via le gestionnaire d'état (prioritaire).
-  refreshTraceStyle(layer);
-  // Retire les flèches pendant l'édition (géométrie en cours de
-  // modification) : reconstruites à la validation (finEditLayer).
-  if (typeof clearArrows === "function") {
-    clearArrows(layer);
-  }
-  // Affiche la barre Valider / Annuler.
-  if (typeof showEditConfirmBar === "function") {
-    showEditConfirmBar(layer);
-  }
+  return app.services.traceEdit.editTrace(e && e.relatedTarget);
 }
 
 function finEditLayer(e, save) {
-  var layer = e.relatedTarget;
-  if (save === false) {
-    // Annulation : restaure la géométrie d'origine.
-    try {
-      if (layer.leafletEditOrigLatLngs) {
-        layer.setLatLngs(layer.leafletEditOrigLatLngs);
-      }
-    } catch (err) {
-      console.error("[leaflet_edit] cancel edit:", err);
-    }
-  } else if (save === true) {
-    // Validation : la géométrie a changé, marque à sauvegarder.
-    setUpdated(layer);
+  var app = leafletEditCoreApp();
+  if (!app) {
+    return false;
   }
-  layer.leafletEditOrigLatLngs = null;
-  try {
-    delete layer.leafletEditOrigLatLngs;
-  } catch (err) {}
-  layer.pm.disable();
-  // Ré-applique le style d'état (sélectionné / modifié / origine).
-  refreshTraceStyle(layer);
-  // Masque la barre Valider / Annuler.
-  if (typeof hideEditConfirmBar === "function") {
-    hideEditConfirmBar();
-  }
-  // La géométrie a pu changer : reconstruit les flèches de sens.
-  if (typeof refreshArrows === "function") {
-    refreshArrows(layer);
-  }
+  return app.services.traceEdit.finishEdit(e && e.relatedTarget, save);
 }
 
 function moveValidation(layer, marker, event) {
@@ -1469,344 +1166,39 @@ function createTraceFromDraw(e) {
 }
 
 function saveEntity(e) {
-  var le = (e.relatedTarget.defaultOptions && e.relatedTarget.defaultOptions.leafletEdit) ||
-    (e.relatedTarget.options && e.relatedTarget.options.leafletEdit) || {};
-  var tid = le.tid || e.relatedTarget._geofileTid || null;
-  if (!tid) {
-    leafletEditNotify("error", "Save", "Trace sans identifiant (rechargez la carte).");
-    return;
+  var app = leafletEditCoreApp();
+  if (app && app.services && app.services.save) {
+    return app.services.save.saveTrace(e && e.relatedTarget);
   }
-  var fd = new FormData();
-  // Couche groupée (parties sœurs) : réassemble toute la trace, sinon
-  // la sauvegarde n'enverrait qu'une partie et perdrait les autres.
-  var saveGeojson = null;
-  try {
-    saveGeojson = (typeof leafletEditTraceGeoJSON === "function")
-      ? leafletEditTraceGeoJSON(e.relatedTarget)
-      : e.relatedTarget.toGeoJSON();
-  } catch (errGj) {
-    saveGeojson = null;
-  }
-  if (!saveGeojson) {
-    leafletEditNotify("error", "Save", "Géométrie illisible (rechargez la carte).");
-    return;
-  }
-  fd.append("geojson", JSON.stringify(saveGeojson));
-  // Style PROPRE persisté avec la géométrie : jamais le style d'état
-  // "sélectionné" (violet) / "modifié" (orange). Si la trace est
-  // sélectionnée au moment du save, on envoie son style d'origine.
-  try {
-    var baseStyle = (typeof getTraceBaseStyle === "function")
-      ? getTraceBaseStyle(e.relatedTarget)
-      : (e.relatedTarget.options || {});
-    fd.append("style", JSON.stringify({
-      color: baseStyle.color,
-      weight: baseStyle.weight,
-      dashArray: baseStyle.dashArray || null,
-    }));
-  } catch (err) {}
-
-  // Modale bloquante pendant la sauvegarde (évite les doubles clics /
-  // autres opérations concurrentes). Fermée dans success + error.
-  showBusyModal("Sauvegarde", "Sauvegarde de la trace en cours…");
-
-  // Le token CSRF est lié au chemin EXACT de la route
-  // ('leaflet-edit/trace/{tid}') : on le demande pour l'URL complète
-  // (base + tid), pas pour la base seule (sinon 403 'csrf_token invalid').
-  // NOTE : leafletEditEndpoint("saveTrace") ajoute DÉJÀ un token calculé
-  // pour la base seule ('leaflet-edit/trace') : il faut le RETIRER avant
-  // d'ajouter le bon token, sinon l'URL finit en
-  // '/leaflet-edit/trace?token=<base>/924' (token invalide -> 403).
-  var saveBase = leafletEditEndpoint("saveTrace", "/leaflet-edit/trace");
-  // Retire un éventuel token calculé pour la base seule.
-  saveBase = saveBase.split("?")[0];
-  var saveUrl = saveBase + "/" + tid;
-  try {
-    if (saveUrl.indexOf("token=") === -1) {
-      var settings3 = drupalSettings[mapid] && drupalSettings[mapid].leaflet_edit;
-      var tokenUrl3 = (settings3 && settings3.endpoints && settings3.endpoints.csrfTokenUrl) || null;
-      var savePath = saveUrl.replace(/^\//, "").split("?")[0];
-      if (tokenUrl3) {
-        jQuery.ajax({ url: tokenUrl3 + encodeURIComponent(savePath), async: false }).done(function (data) {
-          if (data && data.token) {
-            saveUrl += (saveUrl.indexOf("?") === -1 ? "?" : "&") + "token=" + encodeURIComponent(data.token);
-          }
-        });
-      }
-    }
-  } catch (e3) {}
-
-  jQuery.ajax({
-    url: saveUrl,
-    type: "post",
-    data: fd,
-    contentType: false,
-    processData: false,
-    success: function (response) {
-      hideBusyModal();
-      if (response && response.success) {
-        leafletEditNotify("success", "Save", "Saved (révision " + response.revision_id + ")");
-        // Sauvegarde OK : la trace n'est plus "modifiée".
-        try {
-          e.relatedTarget.defaultOptions.leafletEdit.revision_id = response.revision_id;
-        } catch (err) {}
-        clearUpdated(e.relatedTarget);
-      } else {
-        leafletEditNotify("error", "Save", "file not uploaded: " + ((response && response.message) || "?"));
-      }
-    },
-    error: function (xhr) {
-      hideBusyModal();
-      var detail = "";
-      try {
-        var resp = xhr && xhr.responseJSON ? xhr.responseJSON : null;
-        if (resp && (resp.message || resp.error)) {
-          detail = " - " + (resp.message || resp.error);
-        }
-      } catch (e2) {}
-      leafletEditNotify("error", "Save", "file not uploaded (" + xhr.status + ")" + detail);
-    },
-  });
+  console.warn("[leaflet_edit] Service save core indisponible.");
+  return false;
 }
 
 async function exportGPX(e) {
-  console.log("export GPX");
-
-  var cur = e.relatedTarget;
-  var type = "";
-  try {
-    type = (cur.feature && cur.feature.properties && cur.feature.properties.type) || "";
-  } catch (err) {}
-  select_feature(cur, 5000);
-
-  var fd = new FormData();
-  // Contrat serveur : le payload est une liste d'objets {geojson, type}.
-  fd.append("geojson", JSON.stringify([{ geojson: cur.toGeoJSON(), type: type }]));
-  fd.append("filename", cur.defaultOptions.leafletEdit.filename);
-  fd.append(
-    "description",
-    cur.defaultOptions.leafletEdit.description
-  );
-
-  jQuery.ajax({
-    url: leafletEditEndpoint("exportGpx", "/leaflet-edit/export-gpx"),
-    type: "post",
-    data: fd,
-    contentType: false,
-    processData: false,
-    success: function (response) {
-      var documents = (response && Array.isArray(response.gpx)) ? response.gpx : [];
-      documents.forEach(function (g) {
-        var filename = g.filename + ".gpx";
-        //Check the Browser type and download the File.
-        var isIE = false || !!document.documentMode;
-        if (isIE) {
-          window.navigator.msSaveBlob(
-            new Blob([g.gpx]),
-            filename,
-            "text/octet-stream"
-          );
-        } else {
-          var conv = document.createElement("a");
-          conv.setAttribute(
-            "href",
-            "data:text/octet-stream;charset=utf-8," + encodeURIComponent(g.gpx)
-          );
-          conv.setAttribute("download", filename);
-          conv.style.display = "none";
-          document.body.appendChild(conv);
-          conv.click();
-          document.body.removeChild(conv);
-        }
-        map.lMap.notification.success("Export GPX", "Export " + filename + " OK");
-      });
-    },
-    error: function () {
-      map.lMap.notification.error("Export GPX", "Export KO");
-    },
-  });
+  var app = leafletEditCoreApp();
+  if (app && app.services && app.services.export) {
+    return app.services.export.exportCurrent(e && e.relatedTarget);
+  }
+  console.warn("[leaflet_edit] Service export core indisponible.");
+  return false;
 }
 
 async function exportGPXAll(e) {
-  console.log("export GPX (All)");
-
-  // Nouveau modèle : 1 trace = 1 layer, regroupées par fichier source.
-  // "Export All" = toutes les traces du MÊME fichier source que la trace
-  // courante (même groupe panel), pas tout le registre.
-  var cur = e.relatedTarget;
-  var curLe = (cur.defaultOptions && cur.defaultOptions.leafletEdit) ||
-    (cur.options && cur.options.leafletEdit) || {};
-  var curSource = curLe.filename || "";
-  var leafletid = cur._leaflet_id;
-
-  function layerSource(value) {
-    var le = (value.defaultOptions && value.defaultOptions.leafletEdit) ||
-      (value.options && value.options.leafletEdit) || {};
-    return le.filename || "";
+  var app = leafletEditCoreApp();
+  if (app && app.services && app.services.export) {
+    return app.services.export.exportAll(e && e.relatedTarget);
   }
-  function layerType(value) {
-    try {
-      return (value.feature && value.feature.properties && value.feature.properties.type) || "";
-    } catch (err) {
-      return "";
-    }
-  }
-
-  var data = [
-    {
-      geojson: cur.toGeoJSON(),
-      type: layerType(cur),
-    },
-  ];
-  select_feature(cur, 10000);
-
-  Object.values((map && map.leafletEditTraces) || {}).forEach(function (value) {
-    if (!value || value._leaflet_id === leafletid) {
-      return;
-    }
-    if (!value.feature || !value.toGeoJSON) {
-      return;
-    }
-    if (layerSource(value) !== curSource) {
-      return;
-    }
-    data.push({
-      geojson: value.toGeoJSON(),
-      type: layerType(value),
-    });
-    select_feature(value, 10000);
-  });
-
-  var fd = new FormData();
-  fd.append("geojson", JSON.stringify(data));
-  fd.append("filename", e.relatedTarget.defaultOptions.leafletEdit.filename);
-  fd.append(
-    "description",
-    e.relatedTarget.defaultOptions.leafletEdit.description
-  );
-
-  jQuery.ajax({
-    url: leafletEditEndpoint("exportGpx", "/leaflet-edit/export-gpx"),
-    type: "post",
-    data: fd,
-    contentType: false,
-    processData: false,
-    success: function (response) {
-      response.gpx.forEach((g) => {
-        var filename = g.filename + ".gpx";
-        //Check the Browser type and download the File.
-        var isIE = false || !!document.documentMode;
-        if (isIE) {
-          window.navigator.msSaveBlob(
-            new Blob([g.gpx]),
-            filename,
-            "text/octet-stream"
-          );
-        } else {
-          var conv = document.createElement("a");
-          conv.setAttribute(
-            "href",
-            "data:text/octet-stream;charset=utf-8," + encodeURIComponent(g.gpx)
-          );
-          conv.setAttribute("download", filename);
-          conv.style.display = "none";
-          document.body.appendChild(conv);
-          conv.click();
-          document.body.removeChild(conv);
-        }
-        map.lMap.notification.success(
-          "Export GPX",
-          "Export " + filename + " OK"
-        );
-      });
-    },
-    error: function (response) {
-      map.lMap.notification.error("Export GPX", "Export KO");
-    },
-  });
+  console.warn("[leaflet_edit] Service export core indisponible.");
+  return false;
 }
 
 async function exportGPXAllMerge(e) {
-  console.log("export GPX (All Merge)");
-
-  // Nouveau modèle : 1 trace = 1 layer. "All Merge" = toutes les traces
-  // du MÊME fichier source que la trace courante.
-  var cur = e.relatedTarget;
-  var curLe = (cur.defaultOptions && cur.defaultOptions.leafletEdit) ||
-    (cur.options && cur.options.leafletEdit) || {};
-  var curSource = curLe.filename || "";
-
-  var data = [];
-  Object.values((map && map.leafletEditTraces) || {}).forEach(function (lvalue) {
-    if (!lvalue || !lvalue.toGeoJSON || !lvalue.feature) {
-      return;
-    }
-    var le = (lvalue.defaultOptions && lvalue.defaultOptions.leafletEdit) ||
-      (lvalue.options && lvalue.options.leafletEdit) || {};
-    if ((le.filename || "") !== curSource) {
-      return;
-    }
-    var props = {};
-    try {
-      props = lvalue.feature.properties || {};
-    } catch (err) {}
-    data.push({
-      geojson: lvalue.toGeoJSON(),
-      type: props.type || "",
-      properties: JSON.stringify(cur.feature.properties) || "",
-      color: lvalue.options.color || "",
-      width: lvalue.options.weight || "",
-    });
-    select_feature(lvalue, 10000);
-  });
-
-  var fd = new FormData();
-  fd.append("geojson", JSON.stringify(data));
-  fd.append("filename", e.relatedTarget.defaultOptions.leafletEdit.filename);
-  fd.append(
-    "description",
-    e.relatedTarget.defaultOptions.leafletEdit.description
-  );
-
-  jQuery.ajax({
-    url: leafletEditEndpoint("exportGpxMerge", "/leaflet-edit/export-gpx-merge"),
-    type: "post",
-    data: fd,
-    contentType: false,
-    processData: false,
-    success: function (response) {
-      response.gpx.forEach((g) => {
-        var filename = g.filename + ".gpx";
-        //Check the Browser type and download the File.
-        var isIE = false || !!document.documentMode;
-        if (isIE) {
-          window.navigator.msSaveBlob(
-            new Blob([g.gpx]),
-            filename,
-            "text/octet-stream"
-          );
-        } else {
-          var conv = document.createElement("a");
-          conv.setAttribute(
-            "href",
-            "data:text/octet-stream;charset=utf-8," + encodeURIComponent(g.gpx)
-          );
-          conv.setAttribute("download", filename);
-          conv.style.display = "none";
-          document.body.appendChild(conv);
-          conv.click();
-          document.body.removeChild(conv);
-        }
-        map.lMap.notification.success(
-          "Export GPX",
-          "Export " + filename + " OK"
-        );
-      });
-    },
-    error: function (response) {
-      map.lMap.notification.error("Export GPX", "Export KO");
-    },
-  });
+  var app = leafletEditCoreApp();
+  if (app && app.services && app.services.export) {
+    return app.services.export.exportMerge(e && e.relatedTarget);
+  }
+  console.warn("[leaflet_edit] Service export core indisponible.");
+  return false;
 }
 
 async function exportGPX__(e) {
@@ -1869,57 +1261,12 @@ async function writeFile(fileHandle, contents) {
 }
 
 function simplify(e) {
-  console.log("Simplify");
-  if (typeof turf === "undefined") {
-    console.error("[leaflet_edit] turf.js non chargé, simplification impossible.");
-    if (map && map.lMap && map.lMap.notification) {
-      map.lMap.notification.error("Simplify", "Librairie turf.js non chargée.");
-    }
-    return;
+  var app = leafletEditCoreApp();
+  if (app && app.services && app.services.traceEdit) {
+    return app.services.traceEdit.simplifyTrace(e && e.relatedTarget);
   }
-  if (!isTurfSimplifyEnabled()) {
-    if (map && map.lMap && map.lMap.notification) {
-      map.lMap.notification.warning("Simplify", "Opération désactivée dans la configuration du type de contenu.");
-    }
-    return;
-  }
-
-  // Tolérance / qualité configurées sur le content type (Turf Settings).
-  var simplifyOptions = getTurfSimplifyOptions();
-  a = turf.simplify(e.relatedTarget.toGeoJSON(), {
-    tolerance: simplifyOptions.tolerance,
-    highQuality: simplifyOptions.highQuality,
-  });
-  // e.relatedTarget.feature.geometry=a.geometry;
-  // e.relatedTarget.feature.bbox=a.bbox;
-
-  b = L.geoJSON(a);
-  if (b.getLayers().length == 1) {
-    before = e.relatedTarget.getLatLngs();
-    before_elem = before[before.length - 1].length;
-    e.relatedTarget.setLatLngs(b.getLayers()[0].getLatLngs());
-    var after_elem = e.relatedTarget.getLatLngs()[before.length - 1].length;
-    // La géométrie a été réécrite : marque la trace comme modifiée
-    // (style orange + proposée au save), comme après une édition validée.
-    setUpdated(e.relatedTarget);
-    // Reconstruit les flèches sur la nouvelle géométrie.
-    if (typeof refreshArrows === "function") {
-      refreshArrows(e.relatedTarget);
-    }
-    map.lMap.notification.success(
-      "Simplify",
-      "Path simplified (" +
-        before_elem +
-        " => " +
-        after_elem +
-        ")"
-    );
-  } else {
-    map.lMap.notification.warning(
-      "Simplify",
-      "not simplified, number of layers " + b.getLayers().length
-    );
-  }
+  console.warn("[leaflet_edit] Service traceEdit core indisponible.");
+  return false;
 }
 
 function readLocalFile(e, file_type) {
@@ -1930,16 +1277,12 @@ function readLocalFile(e, file_type) {
   } else if (typeof file_type === "undefined" || file_type === null) {
     file_type = "GPX";
   }
-
-  var conv = document.createElement("input");
-  conv.setAttribute("type", "file");
-  conv.setAttribute("id", "leaflet_edit-file-input");
-  conv.setAttribute("accept", "." + file_type);
-  conv.style.display = "none";
-  document.body.appendChild(conv);
-  conv.addEventListener("change", readSingleFile, false);
-  conv.click();
-  document.body.removeChild(conv);
+  var app = leafletEditCoreApp();
+  if (app && app.actions) {
+    return file_type === "GeoJSON" ? app.actions.importGeoJSON() : app.actions.importGPX();
+  }
+  console.warn("[leaflet_edit] Actions core indisponibles pour l'import.");
+  return false;
 }
 
 function readSingleFile(e) {
@@ -1961,77 +1304,10 @@ function readSingleFile(e) {
 }
 
 function importTrack(track, file) {
-  var content = new window.DOMParser().parseFromString(track, "text/xml");
-  var geojson = gpx(content);
-  var filename = "Import GPX";
-  try {
-    if (file && file.name) {
-      filename = String(file.name);
-    }
-  } catch (errName) {}
-  var distanceMarkers = {
-    lazy: true,
-    offset: 1000,
-    showAll: 14,
-    cssClass: "leaflet-edit-km-marker",
-    textFunction: function (distance) {
-      return (distance / 1000) + " km";
-    },
-  };
-  var lay = new L.geoJSON(geojson, {
-    pointToLayer: function (f, latlng) {
-      return L.circleMarker(latlng, f.style || { color: "red", weight: 5 });
-    },
-    // Sans cette option, le plugin leaflet-distance-markers ne cree pas
-    // _distanceMarkers à l'ajout : addDistanceMarkers() au survol est no-op.
-    distanceMarkers: distanceMarkers,
-  });
-  var imported = 0;
-  // Chaque trace du fichier devient une trace metier a part entiere :
-  // handlers de selection, tooltip, registre (anySelected / getCurrentTrace),
-  // panneau et outils (fleches, points km) s'appuient sur ce branchement.
-  lay.eachLayer(function (value) {
-    try {
-      var props = (value.feature && value.feature.properties) || {};
-      var label = props.name || props._label || props.description || filename;
-      var tid = "import-" + Date.now() + "-" + imported + "-" + Math.random().toString(36).slice(2, 7);
-      value.defaultOptions = value.defaultOptions || {};
-      value.defaultOptions.leafletEdit = {
-        nid: (typeof mapid !== "undefined" ? mapid : null),
-        tid: tid,
-        revision_id: null,
-        description: label,
-        filename: filename,
-        source_fid: 0,
-        _selected: false,
-        _updated: false,
-        _editable: true,
-        _renderer: "svg",
-      };
-      value.defaultOptions.style = value.defaultOptions.style || (value.feature && value.feature.style) || null;
-      value.options = value.options || {};
-      value.options.distanceMarkers = value.options.distanceMarkers || distanceMarkers;
-      value.feature = value.feature || { type: "Feature", properties: {}, geometry: null };
-      processLoadedData(value);
-      if (map && typeof map.registerTraceLayer === "function") {
-        map.registerTraceLayer(value, tid, label, filename, false);
-      } else {
-        if (map && map.lMap && !map.lMap.hasLayer(value)) {
-          value.addTo(map.lMap);
-        }
-        map.leafletEditTraces = map.leafletEditTraces || {};
-        map.leafletEditTraces[tid] = value;
-      }
-      imported++;
-    } catch (err) {
-      console.error("[leaflet_edit] importTrack:", err);
-    }
-  });
-  if (!imported && map && map.lMap) {
-    try {
-      lay.addTo(map.lMap);
-    } catch (errAdd) {}
+  var app = leafletEditCoreApp();
+  if (app && app.services && app.services.import) {
+    return app.services.import.importTrack(track, file);
   }
+  console.warn("[leaflet_edit] Service import core indisponible.");
+  return 0;
 }
-
-

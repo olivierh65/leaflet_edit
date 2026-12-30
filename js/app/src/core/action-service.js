@@ -1,10 +1,10 @@
 /**
  * Business actions exposed to the UI (import, save, export, edition,
  * style, file detail, simplify, delete). Resolves the current trace and
- * messages in the core; deep operations go through the transitional
- * operations bridge.
+ * messages in the core; migrated operations call core services, remaining
+ * deep operations go through the transitional bridge.
  */
-export function createActionService({ context, traceStore, adapters, events, operations }) {
+export function createActionService({ context, traceStore, adapters, events, services, operations }) {
   function requireCurrent(title, message) {
     const current = traceStore.current();
     if (!current) {
@@ -19,7 +19,7 @@ export function createActionService({ context, traceStore, adapters, events, ope
       const file = await adapters.filePicker.pickTextFile({
         accept: "." + fileType,
         onLoaded: (contents, selectedFile) => {
-          operations.importTrack(contents, selectedFile);
+          services.import.importTrack(contents, selectedFile);
         },
       });
       if (file) {
@@ -53,7 +53,7 @@ export function createActionService({ context, traceStore, adapters, events, ope
     if (!current) {
       return false;
     }
-    operations.saveTrace(current);
+    services.save.saveTrace(current);
     events.emit("action:executed", { action: "save", layer: current });
     return true;
   }
@@ -66,7 +66,7 @@ export function createActionService({ context, traceStore, adapters, events, ope
     }
     updated.forEach((layer) => {
       if (layer) {
-        operations.saveTrace(layer);
+        services.save.saveTrace(layer);
       }
     });
     events.emit("action:executed", { action: "save-all", count: updated.length });
@@ -81,7 +81,7 @@ export function createActionService({ context, traceStore, adapters, events, ope
     if (!current) {
       return false;
     }
-    operations.exportTrace(current);
+    services.export.exportCurrent(current);
     events.emit("action:executed", { action: "export", layer: current });
     return true;
   }
@@ -94,7 +94,7 @@ export function createActionService({ context, traceStore, adapters, events, ope
     if (!current) {
       return false;
     }
-    operations.exportTracesSameFile(current);
+    services.export.exportAll(current);
     events.emit("action:executed", { action: "export-all", layer: current });
     return true;
   }
@@ -107,7 +107,7 @@ export function createActionService({ context, traceStore, adapters, events, ope
     if (!current) {
       return false;
     }
-    operations.exportTracesMerge(current);
+    services.export.exportMerge(current);
     events.emit("action:executed", { action: "export-all-merge", layer: current });
     return true;
   }
@@ -126,7 +126,7 @@ export function createActionService({ context, traceStore, adapters, events, ope
     if (!current) {
       return false;
     }
-    operations.editTrace(current);
+    services.traceEdit.editTrace(current);
     events.emit("action:executed", { action: "edit", layer: current });
     return true;
   }
@@ -139,7 +139,7 @@ export function createActionService({ context, traceStore, adapters, events, ope
     if (!current) {
       return false;
     }
-    operations.simplifyTrace(current);
+    services.traceEdit.simplifyTrace(current);
     events.emit("action:executed", { action: "simplify", layer: current });
     return true;
   }
@@ -152,7 +152,7 @@ export function createActionService({ context, traceStore, adapters, events, ope
     if (!current) {
       return false;
     }
-    operations.deleteTrace(current);
+    services.traceEdit.deleteTrace(current);
     events.emit("action:executed", { action: "delete", layer: current });
     return true;
   }
@@ -160,8 +160,8 @@ export function createActionService({ context, traceStore, adapters, events, ope
   function editStyleInteractive() {
     // Pendant une session de style active, une nouvelle action termine
     // et valide la session (comportement historique de la barre métier).
-    if (operations.isStyleEditorActive()) {
-      operations.finishStyleSession(true);
+    if (services.styleSession.isActive()) {
+      services.styleSession.finish(true);
       events.emit("action:executed", { action: "style-finish" });
       return true;
     }
@@ -172,7 +172,7 @@ export function createActionService({ context, traceStore, adapters, events, ope
     if (!current) {
       return false;
     }
-    operations.editStyle(current);
+    services.styleSession.open(current);
     events.emit("action:executed", { action: "style", layer: current });
     return true;
   }

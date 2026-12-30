@@ -102,6 +102,49 @@ export function createGeomanAdapter({ lmap }) {
     }
   }
 
+  function isBusy(layers) {
+    try {
+      const pm = lmap && lmap.pm;
+      if (pm && pm.Draw && typeof pm.Draw.getActiveShape === "function" && pm.Draw.getActiveShape()) {
+        return true;
+      }
+    }
+    catch (errDraw) {}
+    return (layers || []).some((layer) => {
+      try {
+        return !!(layer && layer.pm && typeof layer.pm.enabled === "function" && layer.pm.enabled());
+      }
+      catch (errLayer) {
+        return false;
+      }
+    });
+  }
+
+  function enableEdit(layer, options) {
+    try {
+      if (!layer || !layer.pm || typeof layer.pm.enable !== "function") {
+        return false;
+      }
+      layer.pm.enable(options || {});
+      return true;
+    }
+    catch (err) {
+      return false;
+    }
+  }
+
+  function disableEdit(layer) {
+    try {
+      if (layer && layer.pm && typeof layer.pm.disable === "function") {
+        layer.pm.disable();
+      }
+      return true;
+    }
+    catch (err) {
+      return false;
+    }
+  }
+
   function hideToolbar() {
     try {
       if (!lmap || !lmap.pm) {
@@ -124,5 +167,13 @@ export function createGeomanAdapter({ lmap }) {
     }
   }
 
-  return { option, removeEditButtons, showToolbar, hideToolbar };
+  return {
+    option,
+    removeEditButtons,
+    showToolbar,
+    hideToolbar,
+    isBusy,
+    enableEdit,
+    disableEdit,
+  };
 }

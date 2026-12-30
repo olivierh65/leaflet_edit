@@ -9,8 +9,21 @@ import { createNotificationAdapter } from "./adapters/notifications-adapter.js";
 import { createFullscreenAdapter } from "./adapters/fullscreen-adapter.js";
 import { createLocateAdapter } from "./adapters/locate-adapter.js";
 import { createFilePickerAdapter } from "./adapters/file-picker-adapter.js";
+import { createHttpAdapter } from "./adapters/http-adapter.js";
+import { createWindowAdapter } from "./adapters/window-adapter.js";
+import { createDownloadAdapter } from "./adapters/download-adapter.js";
+import { createGeoJsonParserAdapter } from "./adapters/geojson-parser-adapter.js";
+import { createTurfAdapter } from "./adapters/turf-adapter.js";
+import { createTraceRegistrationAdapter } from "./adapters/trace-registration-adapter.js";
+import { createConfirmBarAdapter } from "./adapters/confirm-bar-adapter.js";
+import { createStyleEditorAdapter } from "./adapters/style-editor-adapter.js";
 import { createToolService } from "./tool-service.js";
 import { createActionService } from "./action-service.js";
+import { createImportService } from "./import-service.js";
+import { createSaveService } from "./save-service.js";
+import { createExportService } from "./export-service.js";
+import { createTraceEditService } from "./trace-edit-service.js";
+import { createStyleSessionService } from "./style-session-service.js";
 import { createLegacyOperations } from "./operations-bridge.js";
 
 /**
@@ -33,6 +46,14 @@ export function createLeafletEditApp({ mapid, map, settings }) {
     notifications,
   });
   const filePicker = createFilePickerAdapter();
+  const http = createHttpAdapter({ context });
+  const windows = createWindowAdapter({ lmap: context.lmap, leaflet });
+  const download = createDownloadAdapter();
+  const geoJsonParser = createGeoJsonParserAdapter();
+  const turf = createTurfAdapter({ settings: context.settings });
+  const traceRegistration = createTraceRegistrationAdapter({ context });
+  const confirmBar = createConfirmBarAdapter({ lmap: context.lmap, leaflet });
+  const styleEditor = createStyleEditorAdapter({ lmap: context.lmap, leaflet });
 
   const adapters = {
     leaflet,
@@ -43,6 +64,14 @@ export function createLeafletEditApp({ mapid, map, settings }) {
     fullscreen,
     locate,
     filePicker,
+    http,
+    windows,
+    download,
+    geoJsonParser,
+    turf,
+    traceRegistration,
+    confirmBar,
+    styleEditor,
   };
   const traceStore = createTraceStore({ context });
   const toolService = createToolService({
@@ -51,12 +80,34 @@ export function createLeafletEditApp({ mapid, map, settings }) {
     adapters,
     events,
   });
+  const styleSession = createStyleSessionService({
+    context,
+    traceStore,
+    adapters,
+    toolService,
+    events,
+  });
+  const services = {
+    import: createImportService({ context, adapters, events }),
+    save: createSaveService({ context, adapters, events }),
+    export: createExportService({ traceStore, adapters, events }),
+    styleSession,
+    traceEdit: createTraceEditService({
+      context,
+      traceStore,
+      adapters,
+      toolService,
+      styleSession,
+      events,
+    }),
+  };
   const operations = createLegacyOperations();
   const actions = createActionService({
     context,
     traceStore,
     adapters,
     events,
+    services,
     operations,
   });
 
@@ -72,6 +123,7 @@ export function createLeafletEditApp({ mapid, map, settings }) {
     adapters,
     traceStore,
     toolService,
+    services,
     actions,
     operations,
     leaflet,

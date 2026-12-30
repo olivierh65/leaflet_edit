@@ -941,95 +941,39 @@ function formatLength(km) {
 // Rond vert / croix rouge en bas de carte (classe leaflet-control-editConfirm).
 // Un seul emplacement partagé : l'afficher en remplace une éventuelle autre.
 function showConfirmBar(validateTitle, onValidate, cancelTitle, onCancel) {
-  hideEditConfirmBar();
-  if (!map || !map.lMap || typeof L.cascadeButtons !== "function") {
-    return;
+  var app = leafletEditCoreApp();
+  if (app && app.adapters.confirmBar) {
+    return app.adapters.confirmBar.show({
+      validateTitle: validateTitle,
+      onValidate: onValidate,
+      cancelTitle: cancelTitle,
+      onCancel: onCancel,
+    });
   }
-  // Leaflet ne connait pas "bottomcenter" : coin dédié en bas.
-  if (!map.lMap._controlCorners.bottomcenter && map.lMap._controlContainer) {
-    var corner = L.DomUtil.create(
-      "div",
-      "leaflet-bottom leaflet-center leaflet-bottom-center",
-      map.lMap._controlContainer
-    );
-    corner.setAttribute("aria-hidden", "true");
-    map.lMap._controlCorners.bottomcenter = corner;
-  }
-  var bar = L.cascadeButtons(
-    [
-      {
-        icon: LE_ICONS.validate,
-        title: validateTitle,
-        command: function () {
-          try {
-            onValidate();
-          } catch (err) {}
-        },
-      },
-      {
-        icon: LE_ICONS.cancel,
-        title: cancelTitle,
-        command: function () {
-          try {
-            onCancel();
-          } catch (err2) {}
-        },
-      },
-    ],
-    {
-      position: "bottomcenter",
-      direction: "horizontal",
-      className: "leaflet-control-editConfirm",
-    }
-  ).addTo(map.lMap);
-  map.lMap.leafletEdit = map.lMap.leafletEdit || {};
-  map.lMap.leafletEdit.editConfirmBar = bar;
+  return null;
 }
 
-// Barre Valider / Annuler d'édition géométrique.
-// Affichée pendant l'édition d'une trace (editLayer), masquée à la sortie
-// (finEditLayer). Valider => setUpdated(layer) pour marquer à sauvegarder.
+// Barre Valider / Annuler d'édition géométrique (déléguée au core).
 function showEditConfirmBar(layer) {
-  var evtLike = { relatedTarget: layer, latlng: null };
-  showConfirmBar(
-    "Valider les modifications",
-    function () {
-      finEditLayer(evtLike, true);
-    },
-    "Annuler les modifications",
-    function () {
-      finEditLayer(evtLike, false);
-    }
-  );
+  var app = leafletEditCoreApp();
+  if (app && app.services.traceEdit) {
+    app.services.traceEdit.showEditConfirmBar(layer);
+  }
 }
 
-// Barre Valider / Annuler d'édition de style (voir finishStyleSession,
-// menu.drupal.js). Valider garde le style (déjà appliqué en direct),
-// Annuler restaure le style d'avant la session.
+// Barre Valider / Annuler d'édition de style (déléguée au core).
 function showStyleConfirmBar() {
-  showConfirmBar(
-    "Valider le style",
-    function () {
-      if (typeof finishStyleSession === "function") {
-        finishStyleSession(true);
-      }
-    },
-    "Annuler le style",
-    function () {
-      if (typeof finishStyleSession === "function") {
-        finishStyleSession(false);
-      }
-    }
-  );
+  var app = leafletEditCoreApp();
+  if (app && app.services.styleSession) {
+    app.services.styleSession.showStyleConfirmBar();
+  }
 }
 
 function hideEditConfirmBar() {
-  try {
-    if (map && map.lMap && map.lMap.leafletEdit && map.lMap.leafletEdit.editConfirmBar) {
-      map.lMap.removeControl(map.lMap.leafletEdit.editConfirmBar);
-      map.lMap.leafletEdit.editConfirmBar = null;
-    }
-  } catch (err) {}
+  var app = leafletEditCoreApp();
+  if (app && app.adapters.confirmBar) {
+    app.adapters.confirmBar.hide();
+  }
 }
 
 // -- Actions "Outils" ---------------------------------------------------------
@@ -1387,40 +1331,12 @@ function constructConfirm(map, className, message) {
 }
 
 function deleteLay(e) {
-  console.log("deleteLay: " + e);
-  var flashObj = null;
-  try {
-    flashObj = flash_features(e.relatedTarget, 100000);
-  } catch (err) {
-    console.log("flash_feature Err: " + err);
+  var app = leafletEditCoreApp();
+  if (app && app.services && app.services.traceEdit) {
+    return app.services.traceEdit.deleteTrace(e && e.relatedTarget);
   }
-
-  function cleanup() {
-    if (flashObj) {
-      cancel_flash_features(flashObj);
-    }
-  }
-
-  // Fenêtre Leaflet native (L.control.window) : fonctionne en plein écran
-  // et sur mobile, contrairement au dialog jQuery UI.
-  var win = L.control.window(map.lMap, {
-    title: "Suppression trace",
-    content: "<b>Vraiment supprimer cette trace ?</b>",
-    modal: true,
-    visible: false,
-    position: "top",
-    prompt: {
-      buttonOK: "Ok",
-      buttonCancel: "Cancel",
-      callback: function () {
-        cleanup();
-        e.relatedTarget.remove();
-      },
-    },
-  });
-  win.show();
-  // Annulation via la croix : restaure le style clignotant.
-  win.on("close hide", cleanup);
+  console.warn("[leaflet_edit] Service traceEdit core indisponible.");
+  return false;
 }
 
 function joinLine(e) {

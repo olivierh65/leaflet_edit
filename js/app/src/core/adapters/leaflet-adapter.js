@@ -49,6 +49,26 @@ export function createLeafletAdapter(lmap) {
     return lmap.fitBounds(bounds, options);
   }
 
+  function createGeoJsonLayer(geojson, options) {
+    const L = requireLeaflet();
+    return L.geoJSON(geojson, options || {});
+  }
+
+  function createCircleMarker(latlng, options) {
+    const L = requireLeaflet();
+    return L.circleMarker(latlng, options || {});
+  }
+
+  function removeLayer(layer) {
+    if (!layer) {
+      return;
+    }
+    try {
+      layer.remove();
+    }
+    catch (err) {}
+  }
+
   function addControl(control) {
     return lmap.addControl(control);
   }
@@ -150,6 +170,9 @@ export function createLeafletAdapter(lmap) {
     getMaxZoom,
     hasLayer,
     fitBounds,
+    createGeoJsonLayer,
+    createCircleMarker,
+    removeLayer,
     addControl,
     removeControl,
     ensureControlCorner,
