@@ -51,7 +51,9 @@
             :key="item.id"
             type="button"
             class="le-vue-business-bar__item"
-            role="menuitem"
+            :class="{ 'is-active': isItemActive(item) }"
+            :role="item.toggle ? 'menuitemcheckbox' : 'menuitem'"
+            :aria-checked="item.toggle ? (isItemActive(item) ? 'true' : 'false') : null"
             :title="item.title"
             :aria-label="item.title"
             @click.stop="run(item)"
@@ -77,6 +79,10 @@ const props = defineProps({
     type: Object,
     default: () => ({}),
   },
+  activeChecks: {
+    type: Object,
+    default: () => ({}),
+  },
   map: {
     type: Object,
     default: null,
@@ -89,14 +95,35 @@ const props = defineProps({
 
 const rootEl = ref(null);
 const openGroup = ref(null);
+const activeTick = ref(0);
 const mapEvents = ["movestart", "zoomstart", "dragstart", "click"];
 
 function close() {
   openGroup.value = null;
 }
 
+function refreshActive() {
+  activeTick.value += 1;
+}
+
+function isItemActive(item) {
+  // Force le suivi reactif meme si l'etat global change hors de Vue.
+  activeTick.value;
+  const check = props.activeChecks && props.activeChecks[item.id];
+  if (typeof check !== "function") {
+    return false;
+  }
+  try {
+    return !!check();
+  }
+  catch (err) {
+    return false;
+  }
+}
+
 function toggle(index) {
   openGroup.value = openGroup.value === index ? null : index;
+  refreshActive();
 }
 
 function run(item) {
@@ -116,6 +143,7 @@ function run(item) {
   else {
     console.warn("[leaflet_edit][vue] Action introuvable", item.id);
   }
+  refreshActive();
   close();
 }
 
@@ -142,6 +170,7 @@ onMounted(() => {
     document.addEventListener("mousedown", onOutsideDown);
   }
   document.addEventListener("keydown", onKeydown);
+  document.addEventListener("fullscreenchange", refreshActive);
 
   if (props.map && typeof props.map.on === "function") {
     mapEvents.forEach((eventName) => props.map.on(eventName, close));
@@ -157,6 +186,7 @@ onBeforeUnmount(() => {
     document.removeEventListener("mousedown", onOutsideDown);
   }
   document.removeEventListener("keydown", onKeydown);
+  document.removeEventListener("fullscreenchange", refreshActive);
 
   if (props.map && typeof props.map.off === "function") {
     mapEvents.forEach((eventName) => props.map.off(eventName, close));

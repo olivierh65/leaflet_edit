@@ -6691,7 +6691,7 @@ var LeafletEditVueBusinessBar = (function(exports) {
   const _hoisted_4 = ["innerHTML"];
   const _hoisted_5 = { class: "le-vue-business-bar__label" };
   const _hoisted_6 = ["aria-label"];
-  const _hoisted_7 = ["title", "aria-label", "onClick"];
+  const _hoisted_7 = ["role", "aria-checked", "title", "aria-label", "onClick"];
   const _hoisted_8 = ["innerHTML"];
   const _hoisted_9 = { class: "le-vue-business-bar__item-label" };
   const _sfc_main = {
@@ -6702,6 +6702,10 @@ var LeafletEditVueBusinessBar = (function(exports) {
         default: () => []
       },
       commands: {
+        type: Object,
+        default: () => ({})
+      },
+      activeChecks: {
         type: Object,
         default: () => ({})
       },
@@ -6718,12 +6722,29 @@ var LeafletEditVueBusinessBar = (function(exports) {
       const props = __props;
       const rootEl = /* @__PURE__ */ ref(null);
       const openGroup = /* @__PURE__ */ ref(null);
+      const activeTick = /* @__PURE__ */ ref(0);
       const mapEvents = ["movestart", "zoomstart", "dragstart", "click"];
       function close() {
         openGroup.value = null;
       }
+      function refreshActive() {
+        activeTick.value += 1;
+      }
+      function isItemActive(item) {
+        activeTick.value;
+        const check = props.activeChecks && props.activeChecks[item.id];
+        if (typeof check !== "function") {
+          return false;
+        }
+        try {
+          return !!check();
+        } catch (err) {
+          return false;
+        }
+      }
       function toggle(index) {
         openGroup.value = openGroup.value === index ? null : index;
+        refreshActive();
       }
       function run(item) {
         const command = props.commands[item.id];
@@ -6740,6 +6761,7 @@ var LeafletEditVueBusinessBar = (function(exports) {
         } else {
           console.warn("[leaflet_edit][vue] Action introuvable", item.id);
         }
+        refreshActive();
         close();
       }
       function onOutsideDown(event) {
@@ -6762,6 +6784,7 @@ var LeafletEditVueBusinessBar = (function(exports) {
           document.addEventListener("mousedown", onOutsideDown);
         }
         document.addEventListener("keydown", onKeydown);
+        document.addEventListener("fullscreenchange", refreshActive);
         if (props.map && typeof props.map.on === "function") {
           mapEvents.forEach((eventName) => props.map.on(eventName, close));
         }
@@ -6774,6 +6797,7 @@ var LeafletEditVueBusinessBar = (function(exports) {
           document.removeEventListener("mousedown", onOutsideDown);
         }
         document.removeEventListener("keydown", onKeydown);
+        document.removeEventListener("fullscreenchange", refreshActive);
         if (props.map && typeof props.map.off === "function") {
           mapEvents.forEach((eventName) => props.map.off(eventName, close));
         }
@@ -6833,8 +6857,9 @@ var LeafletEditVueBusinessBar = (function(exports) {
                     return openBlock(), createElementBlock("button", {
                       key: item.id,
                       type: "button",
-                      class: "le-vue-business-bar__item",
-                      role: "menuitem",
+                      class: normalizeClass(["le-vue-business-bar__item", { "is-active": isItemActive(item) }]),
+                      role: item.toggle ? "menuitemcheckbox" : "menuitem",
+                      "aria-checked": item.toggle ? isItemActive(item) ? "true" : "false" : null,
                       title: item.title,
                       "aria-label": item.title,
                       onClick: withModifiers(($event) => run(item), ["stop"])
@@ -6845,7 +6870,7 @@ var LeafletEditVueBusinessBar = (function(exports) {
                         innerHTML: item.icon
                       }, null, 8, _hoisted_8),
                       createBaseVNode("span", _hoisted_9, toDisplayString(item.title), 1)
-                    ], 8, _hoisted_7);
+                    ], 10, _hoisted_7);
                   }), 128))
                 ], 8, _hoisted_6)) : createCommentVNode("", true)
               ]);

@@ -1325,6 +1325,14 @@ function addBusinessBar() {
       icon: LE_ICONS.fullscreen,
       title: "Plein ecran",
       command: toggleFullscreen,
+      toggle: true,
+      isActive: function () {
+        try {
+          return !!(typeof document !== "undefined" && document.fullscreenElement);
+        } catch (err) {
+          return false;
+        }
+      },
     });
   }
   toolsItems.push({
@@ -1344,6 +1352,14 @@ function addBusinessBar() {
       icon: LE_ICONS.km,
       title: "Points km au survol",
       command: toggleKmPoints,
+      toggle: true,
+      isActive: function () {
+        try {
+          return typeof isKmPointsEnabled === "function" ? !!isKmPointsEnabled() : false;
+        } catch (err) {
+          return false;
+        }
+      },
     });
   }
   if (tool("leaflet-arrowheads")) {
@@ -1351,6 +1367,14 @@ function addBusinessBar() {
       icon: LE_ICONS.arrows,
       title: "Flèches de sens",
       command: toggleArrows,
+      toggle: true,
+      isActive: function () {
+        try {
+          return typeof isArrowsEnabled === "function" ? !!isArrowsEnabled() : false;
+        } catch (err) {
+          return false;
+        }
+      },
     });
   }
 
@@ -1399,6 +1423,7 @@ function addBusinessBar() {
   var useVueBar = !!(vueRequested && vueBundleReady);
   if (useVueBar) {
     var commands = {};
+    var activeChecks = {};
     var vueGroups = buttons.map(function (group, groupIndex) {
       return {
         id: "group-" + groupIndex,
@@ -1410,10 +1435,14 @@ function addBusinessBar() {
           if (typeof item.command === "function") {
             commands[id] = item.command;
           }
+          if (typeof item.isActive === "function") {
+            activeChecks[id] = item.isActive;
+          }
           return {
             id: id,
             icon: item.icon,
             title: item.title,
+            toggle: !!item.toggle,
           };
         }),
       };
@@ -1451,6 +1480,7 @@ function addBusinessBar() {
           this._vueApp = window.LeafletEditVueBusinessBar.mount(container, {
             groups: vueGroups,
             commands: commands,
+            activeChecks: activeChecks,
             map: lmap,
           });
         } catch (err) {

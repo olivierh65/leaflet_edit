@@ -2141,11 +2141,64 @@ function readSingleFile(e) {
   reader.readAsText(file);
 }
 
-function importTrack(track) {
-  content = new window.DOMParser().parseFromString(track, "text/xml");
-  geojson = gpx(content);
-  lay = new L.geoJSON(geojson);
-  lay.addTo(map.lMap);
+function importTrack(track, file) {
+  var content = new window.DOMParser().parseFromString(track, "text/xml");
+  var geojson = gpx(content);
+  var filename = "Import GPX";
+  try {
+    if (file && file.name) {
+      filename = String(file.name);
+    }
+  } catch (errName) {}
+  var lay = new L.geoJSON(geojson, {
+    pointToLayer: function (f, latlng) {
+      return L.circleMarker(latlng, f.style || { color: "red", weight: 5 });
+    },
+  });
+  var imported = 0;
+  // Chaque trace du fichier devient une trace metier a part entiere :
+  // handlers de selection, tooltip, registre (anySelected / getCurrentTrace),
+  // panneau et outils (fleches, points km) s'appuient sur ce branchement.
+  lay.eachLayer(function (value) {
+    try {
+      var props = (value.feature && value.feature.properties) || {};
+      var label = props.name || props._label || props.description || filename;
+      var tid = "import-" + Date.now() + "-" + imported + "-" + Math.random().toString(36).slice(2, 7);
+      value.defaultOptions = value.defaultOptions || {};
+      value.defaultOptions.leafletEdit = {
+        nid: (typeof mapid !== "undefined" ? mapid : null),
+        tid: tid,
+        revision_id: null,
+        description: label,
+        filename: filename,
+        source_fid: 0,
+        _selected: false,
+        _updated: false,
+        _editable: true,
+        _renderer: "svg",
+      };
+      value.defaultOptions.style = value.defaultOptions.style || (value.feature && value.feature.style) || null;
+      value.feature = value.feature || { type: "Feature", properties: {}, geometry: null };
+      processLoadedData(value);
+      if (map && typeof map.registerTraceLayer === "function") {
+        map.registerTraceLayer(value, tid, label, filename, false);
+      } else {
+        if (map && map.lMap && !map.lMap.hasLayer(value)) {
+          value.addTo(map.lMap);
+        }
+        map.leafletEditTraces = map.leafletEditTraces || {};
+        map.leafletEditTraces[tid] = value;
+      }
+      imported++;
+    } catch (err) {
+      console.error("[leaflet_edit] importTrack:", err);
+    }
+  });
+  if (!imported && map && map.lMap) {
+    try {
+      lay.addTo(map.lMap);
+    } catch (errAdd) {}
+  }
 }
 
 
