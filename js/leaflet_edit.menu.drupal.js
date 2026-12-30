@@ -80,6 +80,8 @@ function buildTraceActions(evtLike) {
     { key: "simplify", text: "Simplify", iconCls: "fa-solid fa-minimize", enabled: !!layer && leafletEditCan("edit") && toolOn("leaflet.turf"), callback: simplify },
     { key: "closemenu", text: "Fermer le menu", iconCls: "fa-regular fa-circle-xmark", enabled: true, callback: closeContextMenu },
     { key: "styleedit", text: "Style interactif", iconCls: "fa-solid fa-palette", enabled: !!layer && leafletEditCan("edit"), callback: editStyleInteractive },
+    { key: "deselect", text: "Désélectionner", iconCls: "fa-regular fa-square", enabled: function(e) { return !!(e && e.relatedTarget && isSelected(e.relatedTarget)); }, callback: function(e) { if (e && e.relatedTarget) { unselect_feature(e.relatedTarget); } } },
+    { key: "hide", text: "Masquer", iconCls: "fa-solid fa-eye-slash", enabled: function(e) { return !!(e && e.relatedTarget); }, callback: function(e) { if (e && e.relatedTarget) { e.relatedTarget.leafletEditSel = false; refreshTraceStyle(e.relatedTarget); } } },
   ];
 }
 
@@ -189,6 +191,8 @@ const MENU = {
   simplify: 15,
   closemenu: 16,
   styleedit: 17,
+  deselect: 18,
+  hide: 19,
 };
 
 function evtContextShow(e) {
@@ -242,6 +246,8 @@ function defineContextMenu() {
   menu[MENU.simplify] = item("simplify");
   menu[MENU.closemenu] = item("closemenu");
   menu[MENU.styleedit] = item("styleedit");
+  menu[MENU.deselect] = item("deselect");
+  menu[MENU.hide] = item("hide");
 
   let context_menu = {
     contextmenu: true,
