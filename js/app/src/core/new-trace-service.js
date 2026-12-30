@@ -11,9 +11,6 @@ const LE_NEWTRACE_DRAW_DELAY = 250;
  */
 export function createNewTraceService({ context, adapters, notifications, events }) {
   function open() {
-    if (!adapters.windows.available()) {
-      return false;
-    }
     if (!context.lmap || !context.lmap.pm || typeof context.lmap.pm.enableDraw !== "function") {
       notifications.warning("Nouvelle trace", "Dessin Geoman indisponible (outil désactivé dans la configuration).");
       return false;

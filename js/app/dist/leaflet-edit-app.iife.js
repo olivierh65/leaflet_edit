@@ -590,14 +590,14 @@ var LeafletEditApp = (function(exports) {
     }
     let m = /^#([0-9a-f]{3}|[0-9a-f]{6})([0-9a-f]{2})?$/.exec(s);
     if (m) {
-      let h2 = m[1];
-      if (h2.length === 3) {
-        h2 = h2.charAt(0) + h2.charAt(0) + h2.charAt(1) + h2.charAt(1) + h2.charAt(2) + h2.charAt(2);
+      let h = m[1];
+      if (h.length === 3) {
+        h = h.charAt(0) + h.charAt(0) + h.charAt(1) + h.charAt(1) + h.charAt(2) + h.charAt(2);
       }
       return {
-        r: parseInt(h2.substr(0, 2), 16),
-        g: parseInt(h2.substr(2, 2), 16),
-        b: parseInt(h2.substr(4, 2), 16)
+        r: parseInt(h.substr(0, 2), 16),
+        g: parseInt(h.substr(2, 2), 16),
+        b: parseInt(h.substr(4, 2), 16)
       };
     }
     m = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})/.exec(s);
@@ -2537,11 +2537,11 @@ var LeafletEditApp = (function(exports) {
     }
     var m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/i.exec(c || "");
     if (m) {
-      var h2 = function(n) {
+      var h = function(n) {
         var x = parseInt(n, 10).toString(16);
         return x.length === 1 ? "0" + x : x;
       };
-      return "#" + h2(m[1]) + h2(m[2]) + h2(m[3]);
+      return "#" + h(m[1]) + h(m[2]) + h(m[3]);
     }
     return "#3388ff";
   }
@@ -2864,9 +2864,6 @@ var LeafletEditApp = (function(exports) {
   const LE_NEWTRACE_DRAW_DELAY = 250;
   function createNewTraceService({ context, adapters, notifications, events }) {
     function open() {
-      if (!adapters.windows.available()) {
-        return false;
-      }
       if (!context.lmap || !context.lmap.pm || typeof context.lmap.pm.enableDraw !== "function") {
         notifications.warning("Nouvelle trace", "Dessin Geoman indisponible (outil désactivé dans la configuration).");
         return false;
@@ -3157,10 +3154,6 @@ var LeafletEditApp = (function(exports) {
   };
   const looseToNumber = (val) => {
     const n = parseFloat(val);
-    return isNaN(n) ? val : n;
-  };
-  const toNumber = (val) => {
-    const n = isString(val) ? Number(val) : NaN;
     return isNaN(n) ? val : n;
   };
   let _globalThis;
@@ -5575,138 +5568,6 @@ var LeafletEditApp = (function(exports) {
   const TeleportEndKey = /* @__PURE__ */ Symbol("_vte");
   const isTeleport = (type) => type.__isTeleport;
   const leaveCbKey = /* @__PURE__ */ Symbol("_leaveCb");
-  const enterCbKey = /* @__PURE__ */ Symbol("_enterCb");
-  function useTransitionState() {
-    const state = {
-      isMounted: false,
-      isLeaving: false,
-      isUnmounting: false,
-      leavingVNodes: /* @__PURE__ */ new Map()
-    };
-    onMounted(() => {
-      state.isMounted = true;
-    });
-    onBeforeUnmount(() => {
-      state.isUnmounting = true;
-    });
-    return state;
-  }
-  const TransitionHookValidator = [Function, Array];
-  const BaseTransitionPropsValidators = {
-    mode: String,
-    appear: Boolean,
-    persisted: Boolean,
-    // enter
-    onBeforeEnter: TransitionHookValidator,
-    onEnter: TransitionHookValidator,
-    onAfterEnter: TransitionHookValidator,
-    onEnterCancelled: TransitionHookValidator,
-    // leave
-    onBeforeLeave: TransitionHookValidator,
-    onLeave: TransitionHookValidator,
-    onAfterLeave: TransitionHookValidator,
-    onLeaveCancelled: TransitionHookValidator,
-    // appear
-    onBeforeAppear: TransitionHookValidator,
-    onAppear: TransitionHookValidator,
-    onAfterAppear: TransitionHookValidator,
-    onAppearCancelled: TransitionHookValidator
-  };
-  const BaseTransitionImpl = {
-    name: `BaseTransition`,
-    props: BaseTransitionPropsValidators,
-    setup(props, { slots }) {
-      const instance = getCurrentInstance();
-      const state = useTransitionState();
-      return () => {
-        const children = slots.default && getTransitionRawChildren(slots.default(), true);
-        const child = children && children.length ? findNonCommentChild(children) : (
-          // Keep explicit default-slot conditionals on the same transition path
-          // as regular v-if branches, which render a comment placeholder.
-          instance.subTree ? createCommentVNode() : void 0
-        );
-        if (!child) {
-          return;
-        }
-        const rawProps = /* @__PURE__ */ toRaw(props);
-        const { mode } = rawProps;
-        if (state.isLeaving) {
-          return emptyPlaceholder(child);
-        }
-        const innerChild = getInnerChild$1(child);
-        if (!innerChild) {
-          return emptyPlaceholder(child);
-        }
-        const enterHooks = resolveTransitionHooks(
-          innerChild,
-          rawProps,
-          state,
-          instance
-        );
-        if (innerChild.type !== Comment) {
-          setTransitionHooks(innerChild, enterHooks);
-        }
-        let oldInnerChild = instance.subTree && getInnerChild$1(instance.subTree);
-        if (oldInnerChild && oldInnerChild.type !== Comment && !isSameVNodeType(oldInnerChild, innerChild) && getTransitionRoot(instance.subTree)) {
-          let leavingHooks = resolveTransitionHooks(
-            oldInnerChild,
-            rawProps,
-            state,
-            instance
-          );
-          setTransitionHooks(oldInnerChild, leavingHooks);
-          if (mode === "out-in" && innerChild.type !== Comment) {
-            state.isLeaving = true;
-            leavingHooks.afterLeave = () => {
-              state.isLeaving = false;
-              if (!(instance.job.flags & 8)) {
-                if (instance.effect.flags & 2) {
-                  const job = () => {
-                    if (!(instance.job.flags & 8)) {
-                      instance.update();
-                    }
-                  };
-                  job.i = instance;
-                  queueJob(job);
-                } else {
-                  instance.update();
-                }
-              }
-              delete leavingHooks.afterLeave;
-              oldInnerChild = void 0;
-            };
-            return emptyPlaceholder(child);
-          } else if (mode === "in-out" && innerChild.type !== Comment) {
-            leavingHooks.delayLeave = (el, earlyRemove, delayedLeave) => {
-              const leavingVNodesCache = getLeavingNodesForType(
-                state,
-                oldInnerChild
-              );
-              leavingVNodesCache[String(oldInnerChild.key)] = oldInnerChild;
-              el[leaveCbKey] = () => {
-                earlyRemove();
-                el[leaveCbKey] = void 0;
-                delete enterHooks.delayedLeave;
-                delete leavingHooks.delayLeave;
-                oldInnerChild = void 0;
-              };
-              enterHooks.delayedLeave = () => {
-                delayedLeave();
-                delete enterHooks.delayedLeave;
-                delete leavingHooks.delayLeave;
-                oldInnerChild = void 0;
-              };
-            };
-          } else {
-            oldInnerChild = void 0;
-          }
-        } else if (oldInnerChild) {
-          oldInnerChild = void 0;
-        }
-        return child;
-      };
-    }
-  };
   function findNonCommentChild(children) {
     let child = children[0];
     if (children.length > 1) {
@@ -5718,184 +5579,6 @@ var LeafletEditApp = (function(exports) {
       }
     }
     return child;
-  }
-  const BaseTransition = BaseTransitionImpl;
-  function getLeavingNodesForType(state, vnode) {
-    const { leavingVNodes } = state;
-    let leavingVNodesCache = leavingVNodes.get(vnode.type);
-    if (!leavingVNodesCache) {
-      leavingVNodesCache = /* @__PURE__ */ Object.create(null);
-      leavingVNodes.set(vnode.type, leavingVNodesCache);
-    }
-    return leavingVNodesCache;
-  }
-  function resolveTransitionHooks(vnode, props, state, instance) {
-    const {
-      appear,
-      mode,
-      persisted = false,
-      onBeforeEnter,
-      onEnter,
-      onAfterEnter,
-      onEnterCancelled,
-      onBeforeLeave,
-      onLeave,
-      onAfterLeave,
-      onLeaveCancelled,
-      onBeforeAppear,
-      onAppear,
-      onAfterAppear,
-      onAppearCancelled
-    } = props;
-    const key = String(vnode.key);
-    const leavingVNodesCache = getLeavingNodesForType(state, vnode);
-    const callHook2 = (hook, args) => {
-      hook && callWithAsyncErrorHandling(
-        hook,
-        instance,
-        9,
-        args
-      );
-    };
-    const callAsyncHook = (hook, args) => {
-      const done = args[1];
-      callHook2(hook, args);
-      if (isArray(hook)) {
-        if (hook.every((hook2) => hook2.length <= 1)) done();
-      } else if (hook.length <= 1) {
-        done();
-      }
-    };
-    const hooks = {
-      mode,
-      persisted,
-      beforeEnter(el) {
-        let hook = onBeforeEnter;
-        if (!state.isMounted) {
-          if (appear) {
-            hook = onBeforeAppear || onBeforeEnter;
-          } else {
-            return;
-          }
-        }
-        if (el[leaveCbKey]) {
-          el[leaveCbKey](
-            true
-            /* cancelled */
-          );
-        }
-        const leavingVNode = leavingVNodesCache[key];
-        if (leavingVNode && isSameVNodeType(vnode, leavingVNode)) {
-          let leavingCb = leavingVNode.el[leaveCbKey];
-          if (!leavingCb) {
-            const leavingRoot = getTransitionRoot(leavingVNode);
-            leavingCb = leavingRoot && leavingRoot.el[leaveCbKey];
-          }
-          if (leavingCb) {
-            leavingCb();
-          }
-        }
-        callHook2(hook, [el]);
-      },
-      enter(el) {
-        if (el[leaveCbKey]) {
-          if (hooks.delayedLeave) hooks.delayedLeave();
-          return;
-        }
-        let hook = onEnter;
-        let afterHook = onAfterEnter;
-        let cancelHook = onEnterCancelled;
-        if (!state.isMounted) {
-          if (appear) {
-            hook = onAppear || onEnter;
-            afterHook = onAfterAppear || onAfterEnter;
-            cancelHook = onAppearCancelled || onEnterCancelled;
-          } else {
-            return;
-          }
-        }
-        let called = false;
-        el[enterCbKey] = (cancelled) => {
-          if (called) return;
-          called = true;
-          if (cancelled) {
-            callHook2(cancelHook, [el]);
-          } else {
-            callHook2(afterHook, [el]);
-          }
-          if (hooks.delayedLeave) {
-            hooks.delayedLeave();
-          }
-          el[enterCbKey] = void 0;
-        };
-        const done = el[enterCbKey].bind(null, false);
-        if (hook) {
-          callAsyncHook(hook, [el, done]);
-        } else {
-          done();
-        }
-      },
-      leave(el, remove2) {
-        const key2 = String(vnode.key);
-        if (el[enterCbKey]) {
-          el[enterCbKey](
-            true
-            /* cancelled */
-          );
-        }
-        if (state.isUnmounting) {
-          return remove2();
-        }
-        callHook2(onBeforeLeave, [el]);
-        let called = false;
-        el[leaveCbKey] = (cancelled) => {
-          if (called) return;
-          called = true;
-          remove2();
-          if (cancelled) {
-            callHook2(onLeaveCancelled, [el]);
-          } else {
-            callHook2(onAfterLeave, [el]);
-          }
-          el[leaveCbKey] = void 0;
-          if (leavingVNodesCache[key2] === vnode) {
-            delete leavingVNodesCache[key2];
-          }
-        };
-        const done = el[leaveCbKey].bind(null, false);
-        leavingVNodesCache[key2] = vnode;
-        if (onLeave) {
-          callAsyncHook(onLeave, [el, done]);
-        } else {
-          done();
-        }
-      },
-      clone(vnode2) {
-        const cloned = resolveTransitionHooks(vnode2, props, state, instance);
-        cloned.afterLeave = () => {
-          if (hooks.afterLeave) hooks.afterLeave();
-        };
-        cloned.delayLeave = (el, earlyRemove, delayedLeave) => {
-          if (hooks.delayLeave) {
-            hooks.delayLeave(el, earlyRemove, delayedLeave);
-          } else {
-            delayedLeave();
-          }
-        };
-        cloned.delayedLeave = () => {
-          if (hooks.delayedLeave) hooks.delayedLeave();
-        };
-        return cloned;
-      }
-    };
-    return hooks;
-  }
-  function emptyPlaceholder(vnode) {
-    if (isKeepAlive(vnode)) {
-      vnode = cloneVNode(vnode);
-      vnode.children = null;
-      return vnode;
-    }
   }
   function getInnerChild$1(vnode) {
     if (!isKeepAlive(vnode)) {
@@ -5945,28 +5628,6 @@ var LeafletEditApp = (function(exports) {
         }
       }
     }
-  }
-  function getTransitionRawChildren(children, keepComment = false, parentKey) {
-    let ret = [];
-    let keyedFragmentCount = 0;
-    for (let i = 0; i < children.length; i++) {
-      let child = children[i];
-      const key = parentKey == null ? child.key : String(parentKey) + String(child.key != null ? child.key : i);
-      if (child.type === Fragment) {
-        if (child.patchFlag & 128) keyedFragmentCount++;
-        ret = ret.concat(
-          getTransitionRawChildren(child.children, keepComment, key)
-        );
-      } else if (keepComment || child.type !== Comment) {
-        ret.push(key != null ? cloneVNode(child, { key }) : child);
-      }
-    }
-    if (keyedFragmentCount > 1) {
-      for (let i = 0; i < ret.length; i++) {
-        ret[i].patchFlag = -2;
-      }
-    }
-    return ret;
   }
   function getTransitionRoot(vnode) {
     if (vnode.component) {
@@ -6380,7 +6041,7 @@ var LeafletEditApp = (function(exports) {
     const ctx = instance.ctx;
     shouldCacheAccess = false;
     if (options.beforeCreate) {
-      callHook$1(options.beforeCreate, instance, "bc");
+      callHook(options.beforeCreate, instance, "bc");
     }
     const {
       // state
@@ -6466,7 +6127,7 @@ var LeafletEditApp = (function(exports) {
       });
     }
     if (created) {
-      callHook$1(created, instance, "c");
+      callHook(created, instance, "c");
     }
     function registerLifecycleHook(register, hook) {
       if (isArray(hook)) {
@@ -6545,7 +6206,7 @@ var LeafletEditApp = (function(exports) {
       }
     }
   }
-  function callHook$1(hook, instance, type) {
+  function callHook(hook, instance, type) {
     callWithAsyncErrorHandling(
       isArray(hook) ? hook.map((h2) => h2.bind(instance.proxy)) : hook.bind(instance.proxy),
       instance,
@@ -9222,6 +8883,11 @@ var LeafletEditApp = (function(exports) {
   function createTextVNode(text = " ", flag = 0) {
     return createVNode(Text, null, text, flag);
   }
+  function createStaticVNode(content, numberOfNodes) {
+    const vnode = createVNode(Static, null, content);
+    vnode.staticCount = numberOfNodes;
+    return vnode;
+  }
   function createCommentVNode(text = "", asBlock = false) {
     return asBlock ? (openBlock(), createBlock(Comment, null, text)) : createVNode(Comment, null, text);
   }
@@ -9620,31 +9286,6 @@ var LeafletEditApp = (function(exports) {
     const c = /* @__PURE__ */ computed$1(getterOrOptions, debugOptions, isInSSRComponentSetup);
     return c;
   };
-  function h(type, propsOrChildren, children) {
-    try {
-      setBlockTracking(-1);
-      const l = arguments.length;
-      if (l === 2) {
-        if (isObject(propsOrChildren) && !isArray(propsOrChildren)) {
-          if (isVNode(propsOrChildren)) {
-            return createVNode(type, null, [propsOrChildren]);
-          }
-          return createVNode(type, propsOrChildren);
-        } else {
-          return createVNode(type, null, propsOrChildren);
-        }
-      } else {
-        if (l > 3) {
-          children = Array.prototype.slice.call(arguments, 2);
-        } else if (l === 3 && isVNode(children)) {
-          children = [children];
-        }
-        return createVNode(type, propsOrChildren, children);
-      }
-    } finally {
-      setBlockTracking(1);
-    }
-  }
   const version$1 = "3.5.48";
   let policy = void 0;
   const tt = typeof window !== "undefined" && window.trustedTypes;
@@ -9725,298 +9366,7 @@ var LeafletEditApp = (function(exports) {
       ];
     }
   };
-  const TRANSITION = "transition";
-  const ANIMATION = "animation";
   const vtcKey = /* @__PURE__ */ Symbol("_vtc");
-  const DOMTransitionPropsValidators = {
-    name: String,
-    type: String,
-    css: {
-      type: Boolean,
-      default: true
-    },
-    duration: [String, Number, Object],
-    enterFromClass: String,
-    enterActiveClass: String,
-    enterToClass: String,
-    appearFromClass: String,
-    appearActiveClass: String,
-    appearToClass: String,
-    leaveFromClass: String,
-    leaveActiveClass: String,
-    leaveToClass: String
-  };
-  const TransitionPropsValidators = /* @__PURE__ */ extend(
-    {},
-    BaseTransitionPropsValidators,
-    DOMTransitionPropsValidators
-  );
-  const decorate$1 = (t) => {
-    t.displayName = "Transition";
-    t.props = TransitionPropsValidators;
-    return t;
-  };
-  const Transition = /* @__PURE__ */ decorate$1(
-    (props, { slots }) => h(BaseTransition, resolveTransitionProps(props), slots)
-  );
-  const callHook = (hook, args = []) => {
-    if (isArray(hook)) {
-      hook.forEach((h2) => h2(...args));
-    } else if (hook) {
-      hook(...args);
-    }
-  };
-  const hasExplicitCallback = (hook) => {
-    return hook ? isArray(hook) ? hook.some((h2) => h2.length > 1) : hook.length > 1 : false;
-  };
-  function resolveTransitionProps(rawProps) {
-    const baseProps = {};
-    for (const key in rawProps) {
-      if (!(key in DOMTransitionPropsValidators)) {
-        baseProps[key] = rawProps[key];
-      }
-    }
-    if (rawProps.css === false) {
-      return baseProps;
-    }
-    const {
-      name = "v",
-      type,
-      duration,
-      enterFromClass = `${name}-enter-from`,
-      enterActiveClass = `${name}-enter-active`,
-      enterToClass = `${name}-enter-to`,
-      appearFromClass = enterFromClass,
-      appearActiveClass = enterActiveClass,
-      appearToClass = enterToClass,
-      leaveFromClass = `${name}-leave-from`,
-      leaveActiveClass = `${name}-leave-active`,
-      leaveToClass = `${name}-leave-to`
-    } = rawProps;
-    const durations = normalizeDuration(duration);
-    const enterDuration = durations && durations[0];
-    const leaveDuration = durations && durations[1];
-    const {
-      onBeforeEnter,
-      onEnter,
-      onEnterCancelled,
-      onLeave,
-      onLeaveCancelled,
-      onBeforeAppear = onBeforeEnter,
-      onAppear = onEnter,
-      onAppearCancelled = onEnterCancelled
-    } = baseProps;
-    const finishEnter = (el, isAppear, done, isCancelled) => {
-      el._enterResolve = void 0;
-      el._enterCancelled = isCancelled;
-      removeTransitionClass(el, isAppear ? appearToClass : enterToClass);
-      removeTransitionClass(el, isAppear ? appearActiveClass : enterActiveClass);
-      done && done();
-    };
-    const finishLeave = (el, done) => {
-      el._leaveResolve = void 0;
-      el._isLeaving = false;
-      removeTransitionClass(el, leaveFromClass);
-      removeTransitionClass(el, leaveToClass);
-      removeTransitionClass(el, leaveActiveClass);
-      done && done();
-    };
-    const makeEnterHook = (isAppear) => {
-      return (el, done) => {
-        const hook = isAppear ? onAppear : onEnter;
-        const resolve = () => {
-          if (el._enterResolve === resolve) {
-            finishEnter(el, isAppear, done);
-          }
-        };
-        el._enterResolve = resolve;
-        callHook(hook, [el, resolve]);
-        nextFrame(() => {
-          removeTransitionClass(el, isAppear ? appearFromClass : enterFromClass);
-          if (el._enterResolve !== resolve) {
-            return;
-          }
-          addTransitionClass(el, isAppear ? appearToClass : enterToClass);
-          if (!hasExplicitCallback(hook)) {
-            whenTransitionEnds(el, type, enterDuration, resolve);
-          }
-        });
-      };
-    };
-    return extend(baseProps, {
-      onBeforeEnter(el) {
-        callHook(onBeforeEnter, [el]);
-        addTransitionClass(el, enterFromClass);
-        addTransitionClass(el, enterActiveClass);
-      },
-      onBeforeAppear(el) {
-        callHook(onBeforeAppear, [el]);
-        addTransitionClass(el, appearFromClass);
-        addTransitionClass(el, appearActiveClass);
-      },
-      onEnter: makeEnterHook(false),
-      onAppear: makeEnterHook(true),
-      onLeave(el, done) {
-        el._isLeaving = true;
-        const resolve = () => {
-          if (el._leaveResolve === resolve) {
-            finishLeave(el, done);
-          }
-        };
-        el._leaveResolve = resolve;
-        addTransitionClass(el, leaveFromClass);
-        if (!el._enterCancelled) {
-          forceReflow(el);
-          addTransitionClass(el, leaveActiveClass);
-        } else {
-          addTransitionClass(el, leaveActiveClass);
-          forceReflow(el);
-        }
-        nextFrame(() => {
-          if (el._leaveResolve !== resolve) {
-            return;
-          }
-          removeTransitionClass(el, leaveFromClass);
-          addTransitionClass(el, leaveToClass);
-          if (!hasExplicitCallback(onLeave)) {
-            whenTransitionEnds(el, type, leaveDuration, resolve);
-          }
-        });
-        callHook(onLeave, [el, resolve]);
-      },
-      onEnterCancelled(el) {
-        finishEnter(el, false, void 0, true);
-        callHook(onEnterCancelled, [el]);
-      },
-      onAppearCancelled(el) {
-        finishEnter(el, true, void 0, true);
-        callHook(onAppearCancelled, [el]);
-      },
-      onLeaveCancelled(el) {
-        finishLeave(el);
-        callHook(onLeaveCancelled, [el]);
-      }
-    });
-  }
-  function normalizeDuration(duration) {
-    if (duration == null) {
-      return null;
-    } else if (isObject(duration)) {
-      return [NumberOf(duration.enter), NumberOf(duration.leave)];
-    } else {
-      const n = NumberOf(duration);
-      return [n, n];
-    }
-  }
-  function NumberOf(val) {
-    const res = toNumber(val);
-    return res;
-  }
-  function addTransitionClass(el, cls) {
-    cls.split(/\s+/).forEach((c) => c && el.classList.add(c));
-    (el[vtcKey] || (el[vtcKey] = /* @__PURE__ */ new Set())).add(cls);
-  }
-  function removeTransitionClass(el, cls) {
-    cls.split(/\s+/).forEach((c) => c && el.classList.remove(c));
-    const _vtc = el[vtcKey];
-    if (_vtc) {
-      _vtc.delete(cls);
-      if (!_vtc.size) {
-        el[vtcKey] = void 0;
-      }
-    }
-  }
-  function nextFrame(cb) {
-    requestAnimationFrame(() => {
-      requestAnimationFrame(cb);
-    });
-  }
-  let endId = 0;
-  function whenTransitionEnds(el, expectedType, explicitTimeout, resolve) {
-    const id = el._endId = ++endId;
-    const resolveIfNotStale = () => {
-      if (id === el._endId) {
-        resolve();
-      }
-    };
-    if (explicitTimeout != null) {
-      return setTimeout(resolveIfNotStale, explicitTimeout);
-    }
-    const { type, timeout, propCount } = getTransitionInfo(el, expectedType);
-    if (!type) {
-      return resolve();
-    }
-    const endEvent = type + "end";
-    let ended = 0;
-    const end = () => {
-      el.removeEventListener(endEvent, onEnd);
-      resolveIfNotStale();
-    };
-    const onEnd = (e) => {
-      if (e.target === el && ++ended >= propCount) {
-        end();
-      }
-    };
-    setTimeout(() => {
-      if (ended < propCount) {
-        end();
-      }
-    }, timeout + 1);
-    el.addEventListener(endEvent, onEnd);
-  }
-  function getTransitionInfo(el, expectedType) {
-    const styles = window.getComputedStyle(el);
-    const getStyleProperties = (key) => (styles[key] || "").split(", ");
-    const transitionDelays = getStyleProperties(`${TRANSITION}Delay`);
-    const transitionDurations = getStyleProperties(`${TRANSITION}Duration`);
-    const transitionTimeout = getTimeout(transitionDelays, transitionDurations);
-    const animationDelays = getStyleProperties(`${ANIMATION}Delay`);
-    const animationDurations = getStyleProperties(`${ANIMATION}Duration`);
-    const animationTimeout = getTimeout(animationDelays, animationDurations);
-    let type = null;
-    let timeout = 0;
-    let propCount = 0;
-    if (expectedType === TRANSITION) {
-      if (transitionTimeout > 0) {
-        type = TRANSITION;
-        timeout = transitionTimeout;
-        propCount = transitionDurations.length;
-      }
-    } else if (expectedType === ANIMATION) {
-      if (animationTimeout > 0) {
-        type = ANIMATION;
-        timeout = animationTimeout;
-        propCount = animationDurations.length;
-      }
-    } else {
-      timeout = Math.max(transitionTimeout, animationTimeout);
-      type = timeout > 0 ? transitionTimeout > animationTimeout ? TRANSITION : ANIMATION : null;
-      propCount = type ? type === TRANSITION ? transitionDurations.length : animationDurations.length : 0;
-    }
-    const hasTransform = type === TRANSITION && /\b(?:transform|all)(?:,|$)/.test(
-      getStyleProperties(`${TRANSITION}Property`).toString()
-    );
-    return {
-      type,
-      timeout,
-      propCount,
-      hasTransform
-    };
-  }
-  function getTimeout(delays, durations) {
-    while (delays.length < durations.length) {
-      delays = delays.concat(delays);
-    }
-    return Math.max(...durations.map((d, i) => toMs(d) + toMs(delays[i])));
-  }
-  function toMs(s) {
-    if (s === "auto") return 0;
-    return Number(s.slice(0, -1).replace(",", ".")) * 1e3;
-  }
-  function forceReflow(el) {
-    const targetDocument = el ? el.ownerDocument : document;
-    return targetDocument.body.offsetHeight;
-  }
   function patchClass(el, value, isSVG) {
     const transitionClasses = el[vtcKey];
     if (transitionClasses) {
@@ -10614,7 +9964,7 @@ var LeafletEditApp = (function(exports) {
   const _hoisted_5$2 = { class: "le-vue-business-bar__label" };
   const _hoisted_6$2 = ["aria-label"];
   const _hoisted_7$1 = ["role", "aria-checked", "title", "aria-label", "onClick"];
-  const _hoisted_8 = ["innerHTML"];
+  const _hoisted_8$1 = ["innerHTML"];
   const _hoisted_9 = { class: "le-vue-business-bar__item-label" };
   const _sfc_main$3 = {
     __name: "BusinessBar",
@@ -10789,7 +10139,7 @@ var LeafletEditApp = (function(exports) {
                         class: "le-vue-business-bar__item-icon",
                         "aria-hidden": "true",
                         innerHTML: item.icon
-                      }, null, 8, _hoisted_8),
+                      }, null, 8, _hoisted_8$1),
                       createBaseVNode("span", _hoisted_9, toDisplayString(item.title), 1)
                     ], 10, _hoisted_7$1);
                   }), 128))
@@ -11058,10 +10408,7 @@ var LeafletEditApp = (function(exports) {
     }
     return target;
   };
-  const _hoisted_1$2 = {
-    key: 0,
-    class: "leaflet-edit-modal"
-  };
+  const _hoisted_1$2 = { class: "modal-box" };
   const _hoisted_2$1 = { class: "modal-header" };
   const _hoisted_3$1 = { class: "modal-title" };
   const _hoisted_4$1 = ["aria-label"];
@@ -11077,116 +10424,67 @@ var LeafletEditApp = (function(exports) {
       cancelTitle: { type: String, default: "Annuler" },
       closeTitle: { type: String, default: "Fermer" },
       hasConfirm: { type: Boolean, default: true },
-      hasCancel: { type: Boolean, default: true },
-      onConfirm: { type: Function, default: null },
-      onCancel: { type: Function, default: null }
+      hasCancel: { type: Boolean, default: true }
     },
     emits: ["close", "confirm", "cancel"],
     setup(__props, { emit: __emit }) {
-      const props = __props;
       const emit2 = __emit;
-      const visible = /* @__PURE__ */ ref(false);
-      function open(id, title, content = "", onConfirm, onCancel) {
-        if (id !== void 0) props.id = id;
-        if (title !== void 0) props.title = title;
-        if (content !== void 0) props.content = content;
-        props.onConfirm = onConfirm || null;
-        props.onCancel = onCancel || null;
-        visible.value = true;
-      }
-      function close() {
-        visible.value = false;
+      function onBackdropClick() {
         emit2("close");
       }
-      function doConfirm() {
-        emit2("confirm");
-        if (typeof props.onConfirm === "function") {
-          try {
-            props.onConfirm();
-          } catch (err) {
-            console.error("[leaflet_edit][modal] confirm callback:", err);
-          }
-        }
-        close();
-      }
-      function doCancel() {
-        emit2("cancel");
-        if (typeof props.onCancel === "function") {
-          try {
-            props.onCancel();
-          } catch (err) {
-            console.error("[leaflet_edit][modal] cancel callback:", err);
-          }
-        }
-        close();
-      }
-      onMounted(() => {
-        document.addEventListener("leaflet-edit-modal-open", handleOpenEvent);
-        document.addEventListener("leaflet-edit-modal-close", () => close());
-      });
-      onBeforeUnmount(() => {
-        document.removeEventListener("leaflet-edit-modal-open", handleOpenEvent);
-        document.removeEventListener("leaflet-edit-modal-close", () => close());
-      });
-      function handleOpenEvent(event) {
-        const detail = event.detail || {};
-        open(detail.id, detail.title, detail.content, detail.confirm, detail.cancel);
-      }
       return (_ctx, _cache) => {
-        return openBlock(), createBlock(Transition, { name: "fade" }, {
-          default: withCtx(() => [
-            visible.value ? (openBlock(), createElementBlock("div", _hoisted_1$2, [
-              createBaseVNode("div", _hoisted_2$1, [
-                createBaseVNode("h3", _hoisted_3$1, toDisplayString(__props.title), 1),
-                createBaseVNode("button", {
-                  type: "button",
-                  class: "modal-closeBtn",
-                  onClick: close,
-                  "aria-label": __props.closeTitle
-                }, " × ", 8, _hoisted_4$1)
-              ]),
-              createBaseVNode("div", {
-                class: "modal-body",
-                innerHTML: __props.content
-              }, null, 8, _hoisted_5$1),
-              createBaseVNode("div", _hoisted_6$1, [
-                __props.hasCancel ? (openBlock(), createElementBlock("button", {
-                  key: 0,
-                  type: "button",
-                  class: "btn btn-cancel",
-                  onClick: doCancel
-                }, toDisplayString(__props.cancelTitle), 1)) : createCommentVNode("", true),
-                __props.hasConfirm ? (openBlock(), createElementBlock("button", {
-                  key: 1,
-                  type: "button",
-                  class: "btn btn-confirm",
-                  onClick: doConfirm
-                }, toDisplayString(__props.confirmTitle), 1)) : createCommentVNode("", true)
-              ])
-            ])) : createCommentVNode("", true)
-          ]),
-          _: 1
-        });
+        return openBlock(), createElementBlock("div", {
+          class: "leaflet-edit-modal",
+          onClick: withModifiers(onBackdropClick, ["self"])
+        }, [
+          createBaseVNode("div", _hoisted_1$2, [
+            createBaseVNode("div", _hoisted_2$1, [
+              createBaseVNode("h3", _hoisted_3$1, toDisplayString(__props.title), 1),
+              createBaseVNode("button", {
+                type: "button",
+                class: "modal-closeBtn",
+                onClick: _cache[0] || (_cache[0] = ($event) => emit2("close")),
+                "aria-label": __props.closeTitle
+              }, " × ", 8, _hoisted_4$1)
+            ]),
+            createBaseVNode("div", {
+              class: "modal-body",
+              innerHTML: __props.content
+            }, null, 8, _hoisted_5$1),
+            createBaseVNode("div", _hoisted_6$1, [
+              __props.hasCancel ? (openBlock(), createElementBlock("button", {
+                key: 0,
+                type: "button",
+                class: "btn btn-cancel",
+                onClick: _cache[1] || (_cache[1] = ($event) => emit2("cancel"))
+              }, toDisplayString(__props.cancelTitle), 1)) : createCommentVNode("", true),
+              __props.hasConfirm ? (openBlock(), createElementBlock("button", {
+                key: 1,
+                type: "button",
+                class: "btn btn-confirm",
+                onClick: _cache[2] || (_cache[2] = ($event) => emit2("confirm"))
+              }, toDisplayString(__props.confirmTitle), 1)) : createCommentVNode("", true)
+            ])
+          ])
+        ]);
       };
     }
   };
-  const Modal = /* @__PURE__ */ _export_sfc(_sfc_main$2, [["__scopeId", "data-v-f4dffaad"]]);
-  const _hoisted_1$1 = {
-    key: 0,
-    class: "leaflet-edit-style-editor"
-  };
-  const _hoisted_2 = {
+  const Modal = /* @__PURE__ */ _export_sfc(_sfc_main$2, [["__scopeId", "data-v-275a4cc8"]]);
+  const _hoisted_1$1 = { class: "se-box" };
+  const _hoisted_2 = { class: "se-header" };
+  const _hoisted_3 = {
     key: 0,
     class: "se-body"
   };
-  const _hoisted_3 = { class: "se-row" };
   const _hoisted_4 = { class: "se-row" };
   const _hoisted_5 = { class: "se-row" };
-  const _hoisted_6 = {
+  const _hoisted_6 = { class: "se-row" };
+  const _hoisted_7 = {
     key: 1,
     class: "se-body"
   };
-  const _hoisted_7 = { class: "se-footer" };
+  const _hoisted_8 = { class: "se-footer" };
   const _sfc_main$1 = {
     __name: "StyleEditor",
     props: {
@@ -11198,23 +10496,15 @@ var LeafletEditApp = (function(exports) {
     setup(__props, { emit: __emit }) {
       const props = __props;
       const emit2 = __emit;
-      const visible = /* @__PURE__ */ ref(true);
-      const form = /* @__PURE__ */ ref({ color: "#3388ff", weight: 3, dashArray: "" });
-      watch(() => props.layer, (newLayer) => {
-        if (!newLayer) return;
-        const style = getTraceBaseStyle2(newLayer);
-        form.value.color = style.color ? toHexColor2(style.color) : "#3388ff";
-        form.value.weight = style.weight != null ? style.weight : 3;
-        form.value.dashArray = style.dashArray || "";
-      });
+      const form = /* @__PURE__ */ reactive({ color: "#3388ff", weight: 3, dashArray: "" });
       function getTraceBaseStyle2(layer) {
-        if (!layer || !layer.defaultOptions) return {};
-        return layer.defaultOptions.style || {};
+        if (!layer) return {};
+        return layer.defaultOptions && layer.defaultOptions.style || {};
       }
       function toHexColor2(color) {
         if (!color) return "#3388ff";
         if (color.charAt(0) === "#") return color;
-        const m = color.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+        const m = String(color).match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
         if (m) {
           const r = parseInt(m[1], 10).toString(16).padStart(2, "0");
           const g = parseInt(m[2], 10).toString(16).padStart(2, "0");
@@ -11223,159 +10513,108 @@ var LeafletEditApp = (function(exports) {
         }
         return "#3388ff";
       }
-      function onColorInput() {
-        if (!props.layer) return;
-        applyLayerStyle({ color: form.value.color });
-        emit2("change", { layer: props.layer, style: { ...form.value } });
-      }
-      function onWeightInput() {
-        if (!props.layer) return;
-        applyLayerStyle({ weight: form.value.weight });
-        emit2("change", { layer: props.layer, style: { ...form.value } });
-      }
-      function onDashChange() {
-        if (!props.layer) return;
-        const dash = form.value.dashArray || null;
-        applyLayerStyle({ dashArray: dash });
-        emit2("change", { layer: props.layer, style: { ...form.value } });
-      }
-      function applyLayerStyle(style) {
+      watch(() => props.layer, (newLayer) => {
+        if (!newLayer) return;
+        const style = getTraceBaseStyle2(newLayer);
+        form.color = toHexColor2(style.color);
+        form.weight = style.weight != null ? style.weight : 3;
+        form.dashArray = style.dashArray || "";
+      }, { immediate: true });
+      function onInput() {
         if (!props.layer) return;
         try {
-          props.layer.setStyle(style);
-          props.layer.defaultOptions = props.layer.defaultOptions || {};
-          props.layer.defaultOptions.style = Object.assign({}, props.layer.defaultOptions.style || {}, style);
-          props.layer.orig_style = void 0;
-          try {
-            delete props.layer.orig_style;
-          } catch {
-          }
+          props.layer.setStyle({ color: form.color, weight: form.weight, dashArray: form.dashArray || null });
         } catch (err) {
         }
       }
-      function confirm() {
-        if (!props.layer) {
-          cancel();
-          return;
-        }
-        emit2("save", { layer: props.layer, style: { ...form.value } });
-        visible.value = false;
-        emit2("close");
-      }
-      function cancel() {
-        emit2("cancel");
-        visible.value = false;
-        emit2("close");
-      }
-      onMounted(() => {
-        document.addEventListener("leaflet-edit-style-open", handleStyleOpen);
-        document.addEventListener("leaflet-edit-style-close", () => {
-          visible.value = false;
-        });
-      });
-      onBeforeUnmount(() => {
-        document.removeEventListener("leaflet-edit-style-open", handleStyleOpen);
-        document.removeEventListener("leaflet-edit-style-close", () => {
-          visible.value = false;
-        });
-      });
-      function handleStyleOpen(event) {
-        event.detail || {};
-        visible.value = true;
-      }
       return (_ctx, _cache) => {
-        return openBlock(), createBlock(Transition, { name: "fade" }, {
-          default: withCtx(() => [
-            visible.value ? (openBlock(), createElementBlock("div", _hoisted_1$1, [
-              createBaseVNode("div", { class: "se-header" }, [
-                _cache[3] || (_cache[3] = createBaseVNode("h3", { class: "se-title" }, "Style interactif", -1)),
-                createBaseVNode("button", {
-                  type: "button",
-                  class: "se-close",
-                  onClick: cancel,
-                  "aria-label": "Fermer"
-                }, "×")
-              ]),
-              __props.layer ? (openBlock(), createElementBlock("div", _hoisted_2, [
-                createBaseVNode("div", _hoisted_3, [
-                  _cache[4] || (_cache[4] = createBaseVNode("label", { for: "se-color" }, [
-                    createBaseVNode("b", null, "Couleur")
-                  ], -1)),
-                  withDirectives(createBaseVNode("input", {
-                    id: "se-color",
-                    type: "color",
-                    "onUpdate:modelValue": _cache[0] || (_cache[0] = ($event) => form.value.color = $event),
-                    onInput: onColorInput,
-                    title: "Couleur de la trace"
-                  }, null, 544), [
-                    [vModelText, form.value.color]
-                  ])
-                ]),
-                createBaseVNode("div", _hoisted_4, [
-                  _cache[5] || (_cache[5] = createBaseVNode("label", { for: "se-weight" }, [
-                    createBaseVNode("b", null, "Largeur (px)")
-                  ], -1)),
-                  withDirectives(createBaseVNode("input", {
-                    id: "se-weight",
-                    type: "number",
-                    "onUpdate:modelValue": _cache[1] || (_cache[1] = ($event) => form.value.weight = $event),
-                    min: "1",
-                    max: "20",
-                    step: "1",
-                    onInput: onWeightInput,
-                    title: "Largeur du trait"
-                  }, null, 544), [
-                    [
-                      vModelText,
-                      form.value.weight,
-                      void 0,
-                      { number: true }
-                    ]
-                  ])
-                ]),
-                createBaseVNode("div", _hoisted_5, [
-                  _cache[7] || (_cache[7] = createBaseVNode("label", { for: "se-dash" }, [
-                    createBaseVNode("b", null, "Pointillés")
-                  ], -1)),
-                  withDirectives(createBaseVNode("select", {
-                    id: "se-dash",
-                    "onUpdate:modelValue": _cache[2] || (_cache[2] = ($event) => form.value.dashArray = $event),
-                    onChange: onDashChange,
-                    title: "Style des pointillés"
-                  }, [..._cache[6] || (_cache[6] = [
-                    createBaseVNode("option", { value: "" }, "Continu", -1),
-                    createBaseVNode("option", { value: "10 10" }, "Pointillés larges", -1),
-                    createBaseVNode("option", { value: "4 6" }, "Pointillés", -1),
-                    createBaseVNode("option", { value: "1 6" }, "Pointillés fins", -1),
-                    createBaseVNode("option", { value: "15,10,1,10" }, "Mixte", -1)
-                  ])], 544), [
-                    [vModelSelect, form.value.dashArray]
-                  ])
+        return openBlock(), createElementBlock("div", {
+          class: "leaflet-edit-modal",
+          onClick: _cache[6] || (_cache[6] = withModifiers(($event) => emit2("close"), ["self"]))
+        }, [
+          createBaseVNode("div", _hoisted_1$1, [
+            createBaseVNode("div", _hoisted_2, [
+              _cache[7] || (_cache[7] = createBaseVNode("h3", { class: "se-title" }, "Style interactif", -1)),
+              createBaseVNode("button", {
+                type: "button",
+                class: "se-close",
+                onClick: _cache[0] || (_cache[0] = ($event) => emit2("close")),
+                "aria-label": "Fermer"
+              }, "×")
+            ]),
+            __props.layer ? (openBlock(), createElementBlock("div", _hoisted_3, [
+              createBaseVNode("div", _hoisted_4, [
+                _cache[8] || (_cache[8] = createBaseVNode("label", { for: "se-color" }, [
+                  createBaseVNode("b", null, "Couleur")
+                ], -1)),
+                withDirectives(createBaseVNode("input", {
+                  id: "se-color",
+                  type: "color",
+                  "onUpdate:modelValue": _cache[1] || (_cache[1] = ($event) => form.color = $event),
+                  onInput,
+                  title: "Couleur de la trace"
+                }, null, 544), [
+                  [vModelText, form.color]
                 ])
-              ])) : createCommentVNode("", true),
-              !__props.layer ? (openBlock(), createElementBlock("div", _hoisted_6, [..._cache[8] || (_cache[8] = [
-                createBaseVNode("p", { style: { "color": "#666", "padding": "1rem" } }, "Aucune trace sélectionnée.", -1)
-              ])])) : createCommentVNode("", true),
-              createBaseVNode("div", _hoisted_7, [
-                createBaseVNode("button", {
-                  type: "button",
-                  class: "btn btn-cancel",
-                  onClick: cancel
-                }, toDisplayString(__props.cancelTitle), 1),
-                createBaseVNode("button", {
-                  type: "button",
-                  class: "btn btn-confirm",
-                  onClick: confirm
-                }, toDisplayString(__props.confirmTitle), 1)
+              ]),
+              createBaseVNode("div", _hoisted_5, [
+                _cache[9] || (_cache[9] = createBaseVNode("label", { for: "se-weight" }, [
+                  createBaseVNode("b", null, "Largeur (px)")
+                ], -1)),
+                withDirectives(createBaseVNode("input", {
+                  id: "se-weight",
+                  type: "number",
+                  "onUpdate:modelValue": _cache[2] || (_cache[2] = ($event) => form.weight = $event),
+                  min: "1",
+                  max: "20",
+                  step: "1",
+                  onInput,
+                  title: "Largeur du trait"
+                }, null, 544), [
+                  [
+                    vModelText,
+                    form.weight,
+                    void 0,
+                    { number: true }
+                  ]
+                ])
+              ]),
+              createBaseVNode("div", _hoisted_6, [
+                _cache[11] || (_cache[11] = createBaseVNode("label", { for: "se-dash" }, [
+                  createBaseVNode("b", null, "Pointillés")
+                ], -1)),
+                withDirectives(createBaseVNode("select", {
+                  id: "se-dash",
+                  "onUpdate:modelValue": _cache[3] || (_cache[3] = ($event) => form.dashArray = $event),
+                  onChange: onInput,
+                  title: "Style des pointillés"
+                }, [..._cache[10] || (_cache[10] = [
+                  createStaticVNode('<option value="" data-v-0f67408c>Continu</option><option value="10 10" data-v-0f67408c>Pointillés larges</option><option value="4 6" data-v-0f67408c>Pointillés</option><option value="1 6" data-v-0f67408c>Pointillés fins</option><option value="15,10,1,10" data-v-0f67408c>Mixte</option>', 5)
+                ])], 544), [
+                  [vModelSelect, form.dashArray]
+                ])
               ])
-            ])) : createCommentVNode("", true)
-          ]),
-          _: 1
-        });
+            ])) : (openBlock(), createElementBlock("div", _hoisted_7, [..._cache[12] || (_cache[12] = [
+              createBaseVNode("p", { style: { "color": "#666", "padding": "1rem" } }, "Aucune trace sélectionnée.", -1)
+            ])])),
+            createBaseVNode("div", _hoisted_8, [
+              createBaseVNode("button", {
+                type: "button",
+                class: "btn btn-cancel",
+                onClick: _cache[4] || (_cache[4] = ($event) => emit2("cancel"))
+              }, toDisplayString(__props.cancelTitle), 1),
+              createBaseVNode("button", {
+                type: "button",
+                class: "btn btn-confirm",
+                onClick: _cache[5] || (_cache[5] = ($event) => emit2("save", { layer: __props.layer, style: { ...form } }))
+              }, toDisplayString(__props.confirmTitle), 1)
+            ])
+          ])
+        ]);
       };
     }
   };
-  const StyleEditor = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-cf3d3fff"]]);
+  const StyleEditor = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-0f67408c"]]);
   const _hoisted_1 = { class: "leaflet-edit-map-modals" };
   const _sfc_main = {
     __name: "MapModals",
@@ -11386,8 +10625,8 @@ var LeafletEditApp = (function(exports) {
       const modalContent = /* @__PURE__ */ ref("");
       const modalConfirmTitle = /* @__PURE__ */ ref("Valider");
       const modalCancelTitle = /* @__PURE__ */ ref("Annuler");
-      let modalHasConfirm = true;
-      let modalHasCancel = true;
+      const modalHasConfirm = /* @__PURE__ */ ref(true);
+      const modalHasCancel = /* @__PURE__ */ ref(true);
       let modalOnConfirm = null;
       let modalOnCancel = null;
       const styleVisible = /* @__PURE__ */ ref(false);
@@ -11401,8 +10640,8 @@ var LeafletEditApp = (function(exports) {
         modalContent.value = detail.content !== void 0 ? detail.content : modalContent.value;
         modalConfirmTitle.value = detail.confirmTitle !== void 0 ? detail.confirmTitle : modalConfirmTitle.value;
         modalCancelTitle.value = detail.cancelTitle !== void 0 ? detail.cancelTitle : modalCancelTitle.value;
-        modalHasConfirm = detail.hasConfirm !== void 0 ? detail.hasConfirm : true;
-        modalHasCancel = detail.hasCancel !== void 0 ? detail.hasCancel : true;
+        modalHasConfirm.value = detail.hasConfirm !== void 0 ? detail.hasConfirm : true;
+        modalHasCancel.value = detail.hasCancel !== void 0 ? detail.hasCancel : true;
         modalOnConfirm = detail.onConfirm || null;
         modalOnCancel = detail.onCancel || null;
         modalVisible.value = true;
@@ -11448,6 +10687,7 @@ var LeafletEditApp = (function(exports) {
             delete detail.layer.orig_style;
           } catch {
           }
+          detail.layer.leafletEditUpd = true;
         } catch (err) {
           console.error("[leaflet_edit][MapModals] save style error:", err);
         }
@@ -11475,8 +10715,8 @@ var LeafletEditApp = (function(exports) {
             content: modalContent.value,
             confirmTitle: modalConfirmTitle.value,
             cancelTitle: modalCancelTitle.value,
-            hasConfirm: unref(modalHasConfirm),
-            hasCancel: unref(modalHasCancel),
+            hasConfirm: modalHasConfirm.value,
+            hasCancel: modalHasCancel.value,
             onConfirm: handleModalConfirm,
             onCancel: handleModalCancel,
             onClose: handleModalClose
@@ -11493,7 +10733,7 @@ var LeafletEditApp = (function(exports) {
       };
     }
   };
-  const MapModals = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-6a13fdb2"]]);
+  const MapModals = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-4bb97066"]]);
   const version = "0.2.0";
   const apps = /* @__PURE__ */ new Map();
   let modalsApp = null;

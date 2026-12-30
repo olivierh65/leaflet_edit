@@ -36,8 +36,8 @@ const modalTitle = ref("");
 const modalContent = ref("");
 const modalConfirmTitle = ref("Valider");
 const modalCancelTitle = ref("Annuler");
-let modalHasConfirm = true;
-let modalHasCancel = true;
+const modalHasConfirm = ref(true);
+const modalHasCancel = ref(true);
 let modalOnConfirm = null;
 let modalOnCancel = null;
 
@@ -55,8 +55,8 @@ function onModalOpen(event) {
   modalContent.value = detail.content !== undefined ? detail.content : modalContent.value;
   modalConfirmTitle.value = detail.confirmTitle !== undefined ? detail.confirmTitle : modalConfirmTitle.value;
   modalCancelTitle.value = detail.cancelTitle !== undefined ? detail.cancelTitle : modalCancelTitle.value;
-  modalHasConfirm = detail.hasConfirm !== undefined ? detail.hasConfirm : true;
-  modalHasCancel = detail.hasCancel !== undefined ? detail.hasCancel : true;
+  modalHasConfirm.value = detail.hasConfirm !== undefined ? detail.hasConfirm : true;
+  modalHasCancel.value = detail.hasCancel !== undefined ? detail.hasCancel : true;
   modalOnConfirm = detail.onConfirm || null;
   modalOnCancel = detail.onCancel || null;
   modalVisible.value = true;
@@ -94,13 +94,14 @@ function handleModalClose() {
 
 function handleStyleSave(detail) {
   if (!detail.layer) return;
-  // Apply the style to the layer and save via saveService
+  // Apply the style to the layer (la persistance passe par Save).
   try {
     detail.layer.setStyle(detail.style);
     detail.layer.defaultOptions = detail.layer.defaultOptions || {};
     detail.layer.defaultOptions.style = Object.assign({}, detail.layer.defaultOptions.style || {}, detail.style);
     detail.layer.orig_style = undefined;
     try { delete detail.layer.orig_style; } catch {}
+    detail.layer.leafletEditUpd = true;
   } catch (err) { console.error("[leaflet_edit][MapModals] save style error:", err); }
   // Close the editor
   styleVisible.value = false;
