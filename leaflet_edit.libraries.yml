@@ -20,6 +20,7 @@ leaflet-edit-app:
     js/app/dist/leaflet-edit-app.iife.js: {}
   css:
     component:
+      js/app/leaflet-edit-app.css: {}
       js/app/dist/leaflet-edit-app.css: {}
   dependencies:
     - leaflet_edit/leaflet-edit
