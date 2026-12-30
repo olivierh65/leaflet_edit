@@ -1,11 +1,24 @@
 /**
- * Trace import (GPX file contents -> Leaflet GeoJSON layers registered as
+ * Trace import (GPX/GeoJSON file contents -> Leaflet GeoJSON layers registered as
  * business traces).
  */
 export function createImportService({ context, adapters, events }) {
   function importTrack(contents, file) {
-    const geojson = adapters.geoJsonParser.parseGpx(contents);
-    let filename = "Import GPX";
+    let geojson;
+    try {
+      // Détection du format : GeoJSON (JSON valide commençant par {) ou GPX
+      const trimmed = contents.trim();
+      if (trimmed.startsWith("{")) {
+        geojson = JSON.parse(contents);
+      } else {
+        geojson = adapters.geoJsonParser.parseGpx(contents);
+      }
+    } catch (err) {
+      console.error("[leaflet_edit] importTrack: parse failed:", err);
+      throw err;
+    }
+
+    let filename = "Import";
     try {
       if (file && file.name) {
         filename = String(file.name);
@@ -54,6 +67,18 @@ export function createImportService({ context, adapters, events }) {
         value.options = value.options || {};
         value.options.distanceMarkers = value.options.distanceMarkers || distanceMarkers;
         value.feature = value.feature || { type: "Feature", properties: {}, geometry: null };
+        // Ajouter les attributs du fichier (name, description, etc.) dans feature.properties
+        if (props.name) {
+          value.feature.properties = value.feature.properties || {};
+          value.feature.properties.name = props.name;
+        }
+        if (props.description) {
+          value.feature.properties = value.feature.properties || {};
+          value.feature.properties.description = props.description;
+        }
+        // Always set name to filename as default
+        value.feature.properties = value.feature.properties || {};
+        value.feature.properties.name = filename;
         adapters.traceRegistration.prepare(value);
         adapters.traceRegistration.register(value, tid, label, filename);
         imported++;

@@ -31,6 +31,17 @@
       @action="handleTracePopupAction"
       @close="handleTracePopupClose"
     />
+    <ImportModal
+      v-if="importVisible"
+      :title="importTitle"
+      :name="importName"
+      :filename="importFilename"
+      :confirmTitle="importConfirmTitle"
+      :cancelTitle="importCancelTitle"
+      @confirm="handleImportConfirm"
+      @cancel="handleImportCancel"
+      @close="handleImportClose"
+    />
   </div>
 </template>
 
@@ -39,6 +50,7 @@ import { ref, watch, onMounted, onBeforeUnmount, nextTick } from "vue";
 import Modal from "./Modal.vue";
 import StyleEditor from "../style/StyleEditor.vue";
 import TracePopup from "./TracePopup.vue";
+import ImportModal from "./ImportModal.vue";
 
 /* ── Global modal state ── */
 const modalVisible = ref(false);
@@ -64,6 +76,16 @@ const tracePopupLayer = ref(null);
 const tracePopupLatlng = ref(null);
 const tracePopupTitle = ref("Trace");
 const tracePopupActions = ref([]);
+
+/* ── Import / save name modal state (reuses ImportModal component) ── */
+const importVisible = ref(false);
+const importTitle = ref("Importer un fichier");
+const importName = ref("");
+const importFilename = ref("");
+const importConfirmTitle = ref("Importer");
+const importCancelTitle = ref("Annuler");
+let importConfirmHandler = null;
+let importCancelHandler = null;
 
 /* ── Exécution d'une action métier du popup (callback legacy) ── */
 function handleTracePopupAction(action) {
@@ -167,10 +189,60 @@ function handleStyleClose() {
   styleVisible.value = false;
 }
 
+/* ── Gestionnaires Import / Save name modal ── */
+function onImportOpen(event) {
+  const detail = event.detail || {};
+  importVisible.value = true;
+  importTitle.value = detail.title || "Importer un fichier";
+  importName.value = detail.name || detail.filename || "";
+  importFilename.value = detail.filename || "";
+  importConfirmTitle.value = detail.confirmTitle || "Importer";
+  importCancelTitle.value = detail.cancelTitle || "Annuler";
+  importConfirmHandler = detail.onConfirm || null;
+  importCancelHandler = detail.onCancel || null;
+}
+
+function handleImportConfirm({ name, description }) {
+  if (typeof importConfirmHandler === "function") {
+    try {
+      importConfirmHandler(name, description);
+    } catch (err) {
+      console.error("[leaflet_edit][MapModals] import confirm handler error:", err);
+    }
+  }
+  importVisible.value = false;
+  importConfirmHandler = null;
+}
+
+function handleImportCancel() {
+  if (typeof importCancelHandler === "function") {
+    try {
+      importCancelHandler();
+    } catch (err) {
+      console.error("[leaflet_edit][MapModals] import cancel handler error:", err);
+    }
+  }
+  importVisible.value = false;
+  importConfirmHandler = null;
+  importCancelHandler = null;
+}
+
+function handleImportClose() {
+  if (typeof importCancelHandler === "function") {
+    try { importCancelHandler(); } catch (err) {
+      console.error("[leaflet_edit][MapModals] import cancel handler error:", err);
+    }
+  }
+  importVisible.value = false;
+  importConfirmHandler = null;
+  importCancelHandler = null;
+}
+
 /* ── Écouteurs DOM ── */
 function onModalClose() {
   modalVisible.value = false;
   tracePopupVisible.value = false;
+  importVisible.value = false;
 }
 
 onMounted(() => {
@@ -178,6 +250,8 @@ onMounted(() => {
   document.addEventListener("leaflet-edit-modal-close", onModalClose);
   document.addEventListener("leaflet-edit-style-open", onStyleOpen);
   document.addEventListener("leaflet-edit-trace-popup-open", onTracePopupOpen);
+  document.addEventListener("leaflet-edit-import-open", onImportOpen);
+  document.addEventListener("leaflet-edit-save-modal-open", onImportOpen);
 });
 
 onBeforeUnmount(() => {
@@ -185,6 +259,8 @@ onBeforeUnmount(() => {
   document.removeEventListener("leaflet-edit-modal-close", onModalClose);
   document.removeEventListener("leaflet-edit-style-open", onStyleOpen);
   document.removeEventListener("leaflet-edit-trace-popup-open", onTracePopupOpen);
+  document.removeEventListener("leaflet-edit-import-open", onImportOpen);
+  document.removeEventListener("leaflet-edit-save-modal-open", onImportOpen);
 });
 </script>
 

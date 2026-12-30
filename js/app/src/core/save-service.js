@@ -1,7 +1,7 @@
 import { escapeHtml } from "./html.js";
 import { traceGeoJSON } from "./trace-geojson.js";
 import { getTraceBaseStyle } from "./trace-style.js";
-import { clearUpdated } from "./trace-state.js";
+import { clearUpdated, refreshTraceStyle } from "./trace-state.js";
 
 /**
  * AJAX save of a trace: GeoJSON reassembly, persisted base style, CSRF
@@ -64,6 +64,117 @@ export function createSaveService({ context, adapters, events }) {
     if (!tid) {
       adapters.notifications.error("Save", "Trace sans identifiant (rechargez la carte).");
       return false;
+    }
+
+    // Si c'est une trace importée non encore sauvegardée sur Drupal
+    // (filename présente et pas de revision_id), ouvrir le modal de nom/
+    // description avant de créer la trace.
+    if (le.filename && le.revision_id === null) {
+      const result = await new Promise((resolve) => {
+        document.dispatchEvent(new CustomEvent("leaflet-edit-save-modal-open", {
+          detail: {
+            title: "Sauvegarder la trace",
+            confirmTitle: "Sauvegarder",
+            cancelTitle: "Annuler",
+            filename: le.filename,
+            name: (le.description && le.description.trim()) ? le.description.trim() : le.filename,
+            description: (layer.feature && layer.feature.properties && layer.feature.properties.description) || "",
+            onConfirm: async function(name, description) {
+              // Mise à jour du layer avec le nouveau nom et description
+              if (layer.feature) {
+                layer.feature.properties = layer.feature.properties || {};
+                if (name) {
+                  layer.feature.properties.name = name;
+                  le.description = name;
+                }
+                if (typeof description === "string") {
+                  layer.feature.properties.description = description;
+                }
+                try {
+                  layer.unbindTooltip();
+                  layer.bindTooltip(name || le.description || "", { sticky: true });
+                }
+                catch (e) {}
+              }
+              // Rafraîchir le style de la trace sur la carte
+              try {
+                if (typeof refreshTraceStyle === "function") {
+                  refreshTraceStyle(layer);
+                }
+              }
+              catch (err) {}
+              // Mettre à jour le nom dans le panel (PanelLayers) si possible
+              try {
+                const panel = adapters.leaflet.getPanelLayers();
+                if (panel && Array.isArray(panel._layers)) {
+                  panel._layers.forEach((def) => {
+                    if (def && def.layer === layer) {
+                      def.name = name || def.name;
+                    }
+                  });
+                  if (typeof panel._update === "function") {
+                    panel._update();
+                  }
+                }
+              }
+              catch (err) {}
+
+              // Création de la trace via createTrace
+              let saveGeojson = null;
+              try { saveGeojson = traceGeoJSON(layer); }
+              catch (errGj) { saveGeojson = null; }
+              if (!saveGeojson) {
+                resolve(false);
+                return;
+              }
+              const fd = new FormData();
+              const nid = (context.mapid || 0);
+              fd.append("nid", String(nid));
+              const label = name || "Trace";
+              fd.append("label", String(label));
+              fd.append("geojson", JSON.stringify(saveGeojson));
+
+              showBusy("Création", "Création de la trace en cours…");
+              try {
+                const createBase = adapters.http.endpoint("createTrace", "/leaflet-edit/trace").split("?")[0];
+                const saveUrl = createBase + "?nid=" + nid;
+                saveUrl = await adapters.http.ensureCsrfToken(saveUrl);
+                const response = await adapters.http.postForm(saveUrl, fd);
+                hideBusy();
+                if (response && response.success) {
+                  const realTid = response.trace_id || 0;
+                  if (layer.defaultOptions && layer.defaultOptions.leafletEdit) {
+                    layer.defaultOptions.leafletEdit.tid = realTid;
+                    le.tid = realTid;
+                    le.revision_id = response.revision_id || 0;
+                  }
+                  if (response.filename) {
+                    le.filename = response.filename;
+                  }
+                  adapters.notifications.success("Create", "Trace créée (révision " + response.revision_id + ")");
+                  events.emit("trace:saved", { layer: layer, response: response });
+                  resolve(true);
+                  return;
+                }
+                resolve(false);
+              }
+              catch (err) {
+                hideBusy();
+                resolve(false);
+              }
+            },
+            onCancel: () => {
+              resolve(false);
+            }
+          }
+        }));
+      });
+      if (!result) {
+        // Annulation par l'utilisateur
+        return false;
+      }
+      // La trace a été créée dans onConfirm
+      return true;
     }
 
     let saveGeojson = null;
@@ -151,6 +262,5 @@ export function createSaveService({ context, adapters, events }) {
     }
   }
 
-    return { saveTrace, showBusy, hideBusy, updateTrace };
+  return { saveTrace, showBusy, hideBusy, updateTrace };
 }
-

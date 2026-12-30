@@ -1479,8 +1479,19 @@ var LeafletEditApp = (function(exports) {
   }
   function createImportService({ context, adapters, events }) {
     function importTrack(contents, file) {
-      const geojson = adapters.geoJsonParser.parseGpx(contents);
-      let filename = "Import GPX";
+      let geojson;
+      try {
+        const trimmed = contents.trim();
+        if (trimmed.startsWith("{")) {
+          geojson = JSON.parse(contents);
+        } else {
+          geojson = adapters.geoJsonParser.parseGpx(contents);
+        }
+      } catch (err) {
+        console.error("[leaflet_edit] importTrack: parse failed:", err);
+        throw err;
+      }
+      let filename = "Import";
       try {
         if (file && file.name) {
           filename = String(file.name);
@@ -1524,6 +1535,16 @@ var LeafletEditApp = (function(exports) {
           value.options = value.options || {};
           value.options.distanceMarkers = value.options.distanceMarkers || distanceMarkers;
           value.feature = value.feature || { type: "Feature", properties: {}, geometry: null };
+          if (props.name) {
+            value.feature.properties = value.feature.properties || {};
+            value.feature.properties.name = props.name;
+          }
+          if (props.description) {
+            value.feature.properties = value.feature.properties || {};
+            value.feature.properties.description = props.description;
+          }
+          value.feature.properties = value.feature.properties || {};
+          value.feature.properties.name = filename;
           adapters.traceRegistration.prepare(value);
           adapters.traceRegistration.register(value, tid, label, filename);
           imported++;
@@ -1841,6 +1862,107 @@ var LeafletEditApp = (function(exports) {
       if (!tid) {
         adapters.notifications.error("Save", "Trace sans identifiant (rechargez la carte).");
         return false;
+      }
+      if (le.filename && le.revision_id === null) {
+        const result = await new Promise((resolve) => {
+          document.dispatchEvent(new CustomEvent("leaflet-edit-save-modal-open", {
+            detail: {
+              title: "Sauvegarder la trace",
+              confirmTitle: "Sauvegarder",
+              cancelTitle: "Annuler",
+              filename: le.filename,
+              name: le.description && le.description.trim() ? le.description.trim() : le.filename,
+              description: layer.feature && layer.feature.properties && layer.feature.properties.description || "",
+              onConfirm: async function(name, description) {
+                if (layer.feature) {
+                  layer.feature.properties = layer.feature.properties || {};
+                  if (name) {
+                    layer.feature.properties.name = name;
+                    le.description = name;
+                  }
+                  if (typeof description === "string") {
+                    layer.feature.properties.description = description;
+                  }
+                  try {
+                    layer.unbindTooltip();
+                    layer.bindTooltip(name || le.description || "", { sticky: true });
+                  } catch (e) {
+                  }
+                }
+                try {
+                  if (typeof refreshTraceStyle === "function") {
+                    refreshTraceStyle(layer);
+                  }
+                } catch (err) {
+                }
+                try {
+                  const panel = adapters.leaflet.getPanelLayers();
+                  if (panel && Array.isArray(panel._layers)) {
+                    panel._layers.forEach((def2) => {
+                      if (def2 && def2.layer === layer) {
+                        def2.name = name || def2.name;
+                      }
+                    });
+                    if (typeof panel._update === "function") {
+                      panel._update();
+                    }
+                  }
+                } catch (err) {
+                }
+                let saveGeojson2 = null;
+                try {
+                  saveGeojson2 = traceGeoJSON(layer);
+                } catch (errGj) {
+                  saveGeojson2 = null;
+                }
+                if (!saveGeojson2) {
+                  resolve(false);
+                  return;
+                }
+                const fd2 = new FormData();
+                const nid = context.mapid || 0;
+                fd2.append("nid", String(nid));
+                const label = name || "Trace";
+                fd2.append("label", String(label));
+                fd2.append("geojson", JSON.stringify(saveGeojson2));
+                showBusy("Création", "Création de la trace en cours…");
+                try {
+                  const createBase = adapters.http.endpoint("createTrace", "/leaflet-edit/trace").split("?")[0];
+                  const saveUrl = createBase + "?nid=" + nid;
+                  saveUrl = await adapters.http.ensureCsrfToken(saveUrl);
+                  const response = await adapters.http.postForm(saveUrl, fd2);
+                  hideBusy();
+                  if (response && response.success) {
+                    const realTid = response.trace_id || 0;
+                    if (layer.defaultOptions && layer.defaultOptions.leafletEdit) {
+                      layer.defaultOptions.leafletEdit.tid = realTid;
+                      le.tid = realTid;
+                      le.revision_id = response.revision_id || 0;
+                    }
+                    if (response.filename) {
+                      le.filename = response.filename;
+                    }
+                    adapters.notifications.success("Create", "Trace créée (révision " + response.revision_id + ")");
+                    events.emit("trace:saved", { layer, response });
+                    resolve(true);
+                    return;
+                  }
+                  resolve(false);
+                } catch (err) {
+                  hideBusy();
+                  resolve(false);
+                }
+              },
+              onCancel: () => {
+                resolve(false);
+              }
+            }
+          }));
+        });
+        if (!result) {
+          return false;
+        }
+        return true;
       }
       let saveGeojson = null;
       try {
@@ -9824,16 +9946,16 @@ var LeafletEditApp = (function(exports) {
     }
     return container;
   }
-  const _hoisted_1$4 = ["aria-label"];
-  const _hoisted_2$3 = { class: "le-vue-business-bar__bar" };
-  const _hoisted_3$3 = ["title", "aria-label", "aria-expanded", "onClick"];
-  const _hoisted_4$3 = ["innerHTML"];
-  const _hoisted_5$3 = { class: "le-vue-business-bar__label" };
-  const _hoisted_6$3 = ["aria-label"];
-  const _hoisted_7$1 = ["role", "aria-checked", "title", "aria-label", "onClick"];
-  const _hoisted_8$1 = ["innerHTML"];
-  const _hoisted_9 = { class: "le-vue-business-bar__item-label" };
-  const _sfc_main$4 = {
+  const _hoisted_1$5 = ["aria-label"];
+  const _hoisted_2$4 = { class: "le-vue-business-bar__bar" };
+  const _hoisted_3$4 = ["title", "aria-label", "aria-expanded", "onClick"];
+  const _hoisted_4$4 = ["innerHTML"];
+  const _hoisted_5$4 = { class: "le-vue-business-bar__label" };
+  const _hoisted_6$4 = ["aria-label"];
+  const _hoisted_7$2 = ["role", "aria-checked", "title", "aria-label", "onClick"];
+  const _hoisted_8$2 = ["innerHTML"];
+  const _hoisted_9$1 = { class: "le-vue-business-bar__item-label" };
+  const _sfc_main$5 = {
     __name: "BusinessBar",
     props: {
       groups: {
@@ -9949,7 +10071,7 @@ var LeafletEditApp = (function(exports) {
           "aria-label": __props.ariaLabel,
           "data-business-bar-engine": "vue"
         }, [
-          createBaseVNode("div", _hoisted_2$3, [
+          createBaseVNode("div", _hoisted_2$4, [
             (openBlock(true), createElementBlock(Fragment, null, renderList(__props.groups, (group, groupIndex) => {
               return openBlock(), createElementBlock("div", {
                 key: group.id,
@@ -9968,8 +10090,8 @@ var LeafletEditApp = (function(exports) {
                     class: "le-vue-business-bar__icon",
                     "aria-hidden": "true",
                     innerHTML: group.icon
-                  }, null, 8, _hoisted_4$3),
-                  createBaseVNode("span", _hoisted_5$3, toDisplayString(group.shortTitle || group.title), 1),
+                  }, null, 8, _hoisted_4$4),
+                  createBaseVNode("span", _hoisted_5$4, toDisplayString(group.shortTitle || group.title), 1),
                   _cache[0] || (_cache[0] = createBaseVNode("svg", {
                     class: "le-vue-business-bar__chevron",
                     "aria-hidden": "true",
@@ -9984,7 +10106,7 @@ var LeafletEditApp = (function(exports) {
                   }, [
                     createBaseVNode("polyline", { points: "6 9 12 15 18 9" })
                   ], -1))
-                ], 10, _hoisted_3$3),
+                ], 10, _hoisted_3$4),
                 openGroup.value === groupIndex ? (openBlock(), createElementBlock("div", {
                   key: 0,
                   class: "le-vue-business-bar__menu",
@@ -10006,15 +10128,15 @@ var LeafletEditApp = (function(exports) {
                         class: "le-vue-business-bar__item-icon",
                         "aria-hidden": "true",
                         innerHTML: item.icon
-                      }, null, 8, _hoisted_8$1),
-                      createBaseVNode("span", _hoisted_9, toDisplayString(item.title), 1)
-                    ], 10, _hoisted_7$1);
+                      }, null, 8, _hoisted_8$2),
+                      createBaseVNode("span", _hoisted_9$1, toDisplayString(item.title), 1)
+                    ], 10, _hoisted_7$2);
                   }), 128))
-                ], 8, _hoisted_6$3)) : createCommentVNode("", true)
+                ], 8, _hoisted_6$4)) : createCommentVNode("", true)
               ]);
             }), 128))
           ])
-        ], 8, _hoisted_1$4);
+        ], 8, _hoisted_1$5);
       };
     }
   };
@@ -10237,7 +10359,7 @@ var LeafletEditApp = (function(exports) {
           actions: Object.keys(model.commands).length,
           bundleVersion: version2
         });
-        vueApp = createApp(_sfc_main$4, {
+        vueApp = createApp(_sfc_main$5, {
           groups: model.groups,
           commands: model.commands,
           activeChecks: model.activeChecks,
@@ -10271,13 +10393,13 @@ var LeafletEditApp = (function(exports) {
     }
     return target;
   };
-  const _hoisted_1$3 = { class: "modal-box" };
-  const _hoisted_2$2 = { class: "modal-header" };
-  const _hoisted_3$2 = { class: "modal-title" };
-  const _hoisted_4$2 = ["aria-label"];
-  const _hoisted_5$2 = ["innerHTML"];
-  const _hoisted_6$2 = { class: "modal-footer" };
-  const _sfc_main$3 = {
+  const _hoisted_1$4 = { class: "modal-box" };
+  const _hoisted_2$3 = { class: "modal-header" };
+  const _hoisted_3$3 = { class: "modal-title" };
+  const _hoisted_4$3 = ["aria-label"];
+  const _hoisted_5$3 = ["innerHTML"];
+  const _hoisted_6$3 = { class: "modal-footer" };
+  const _sfc_main$4 = {
     __name: "Modal",
     props: {
       id: { type: String, default: "default" },
@@ -10300,21 +10422,21 @@ var LeafletEditApp = (function(exports) {
           class: "leaflet-edit-modal",
           onClick: withModifiers(onBackdropClick, ["self"])
         }, [
-          createBaseVNode("div", _hoisted_1$3, [
-            createBaseVNode("div", _hoisted_2$2, [
-              createBaseVNode("h3", _hoisted_3$2, toDisplayString(__props.title), 1),
+          createBaseVNode("div", _hoisted_1$4, [
+            createBaseVNode("div", _hoisted_2$3, [
+              createBaseVNode("h3", _hoisted_3$3, toDisplayString(__props.title), 1),
               createBaseVNode("button", {
                 type: "button",
                 class: "modal-closeBtn",
                 onClick: _cache[0] || (_cache[0] = ($event) => emit2("close")),
                 "aria-label": __props.closeTitle
-              }, " × ", 8, _hoisted_4$2)
+              }, " × ", 8, _hoisted_4$3)
             ]),
             createBaseVNode("div", {
               class: "modal-body",
               innerHTML: __props.content
-            }, null, 8, _hoisted_5$2),
-            createBaseVNode("div", _hoisted_6$2, [
+            }, null, 8, _hoisted_5$3),
+            createBaseVNode("div", _hoisted_6$3, [
               __props.hasCancel ? (openBlock(), createElementBlock("button", {
                 key: 0,
                 type: "button",
@@ -10333,22 +10455,22 @@ var LeafletEditApp = (function(exports) {
       };
     }
   };
-  const Modal = /* @__PURE__ */ _export_sfc(_sfc_main$3, [["__scopeId", "data-v-275a4cc8"]]);
-  const _hoisted_1$2 = { class: "se-box" };
-  const _hoisted_2$1 = { class: "se-header" };
-  const _hoisted_3$1 = {
+  const Modal = /* @__PURE__ */ _export_sfc(_sfc_main$4, [["__scopeId", "data-v-275a4cc8"]]);
+  const _hoisted_1$3 = { class: "se-box" };
+  const _hoisted_2$2 = { class: "se-header" };
+  const _hoisted_3$2 = {
     key: 0,
     class: "se-body"
   };
-  const _hoisted_4$1 = { class: "se-row" };
-  const _hoisted_5$1 = { class: "se-row" };
-  const _hoisted_6$1 = { class: "se-row" };
-  const _hoisted_7 = {
+  const _hoisted_4$2 = { class: "se-row" };
+  const _hoisted_5$2 = { class: "se-row" };
+  const _hoisted_6$2 = { class: "se-row" };
+  const _hoisted_7$1 = {
     key: 1,
     class: "se-body"
   };
-  const _hoisted_8 = { class: "se-footer" };
-  const _sfc_main$2 = {
+  const _hoisted_8$1 = { class: "se-footer" };
+  const _sfc_main$3 = {
     __name: "StyleEditor",
     props: {
       layer: { type: Object, default: null },
@@ -10395,8 +10517,8 @@ var LeafletEditApp = (function(exports) {
           class: "leaflet-edit-modal",
           onClick: _cache[6] || (_cache[6] = withModifiers(($event) => emit2("close"), ["self"]))
         }, [
-          createBaseVNode("div", _hoisted_1$2, [
-            createBaseVNode("div", _hoisted_2$1, [
+          createBaseVNode("div", _hoisted_1$3, [
+            createBaseVNode("div", _hoisted_2$2, [
               _cache[7] || (_cache[7] = createBaseVNode("h3", { class: "se-title" }, "Style interactif", -1)),
               createBaseVNode("button", {
                 type: "button",
@@ -10405,8 +10527,8 @@ var LeafletEditApp = (function(exports) {
                 "aria-label": "Fermer"
               }, "×")
             ]),
-            __props.layer ? (openBlock(), createElementBlock("div", _hoisted_3$1, [
-              createBaseVNode("div", _hoisted_4$1, [
+            __props.layer ? (openBlock(), createElementBlock("div", _hoisted_3$2, [
+              createBaseVNode("div", _hoisted_4$2, [
                 _cache[8] || (_cache[8] = createBaseVNode("label", { for: "se-color" }, [
                   createBaseVNode("b", null, "Couleur")
                 ], -1)),
@@ -10420,7 +10542,7 @@ var LeafletEditApp = (function(exports) {
                   [vModelText, form.color]
                 ])
               ]),
-              createBaseVNode("div", _hoisted_5$1, [
+              createBaseVNode("div", _hoisted_5$2, [
                 _cache[9] || (_cache[9] = createBaseVNode("label", { for: "se-weight" }, [
                   createBaseVNode("b", null, "Largeur (px)")
                 ], -1)),
@@ -10442,7 +10564,7 @@ var LeafletEditApp = (function(exports) {
                   ]
                 ])
               ]),
-              createBaseVNode("div", _hoisted_6$1, [
+              createBaseVNode("div", _hoisted_6$2, [
                 _cache[11] || (_cache[11] = createBaseVNode("label", { for: "se-dash" }, [
                   createBaseVNode("b", null, "Pointillés")
                 ], -1)),
@@ -10457,10 +10579,10 @@ var LeafletEditApp = (function(exports) {
                   [vModelSelect, form.dashArray]
                 ])
               ])
-            ])) : (openBlock(), createElementBlock("div", _hoisted_7, [..._cache[12] || (_cache[12] = [
+            ])) : (openBlock(), createElementBlock("div", _hoisted_7$1, [..._cache[12] || (_cache[12] = [
               createBaseVNode("p", { style: { "color": "#666", "padding": "1rem" } }, "Aucune trace sélectionnée.", -1)
             ])])),
-            createBaseVNode("div", _hoisted_8, [
+            createBaseVNode("div", _hoisted_8$1, [
               createBaseVNode("button", {
                 type: "button",
                 class: "btn btn-cancel",
@@ -10477,14 +10599,14 @@ var LeafletEditApp = (function(exports) {
       };
     }
   };
-  const StyleEditor = /* @__PURE__ */ _export_sfc(_sfc_main$2, [["__scopeId", "data-v-0f67408c"]]);
-  const _hoisted_1$1 = { class: "popup-box" };
-  const _hoisted_2 = { class: "popup-header" };
-  const _hoisted_3 = { class: "popup-title" };
-  const _hoisted_4 = { class: "popup-actions" };
-  const _hoisted_5 = ["disabled", "onClick"];
-  const _hoisted_6 = { class: "popup-btn-label" };
-  const _sfc_main$1 = {
+  const StyleEditor = /* @__PURE__ */ _export_sfc(_sfc_main$3, [["__scopeId", "data-v-0f67408c"]]);
+  const _hoisted_1$2 = { class: "popup-box" };
+  const _hoisted_2$1 = { class: "popup-header" };
+  const _hoisted_3$1 = { class: "popup-title" };
+  const _hoisted_4$1 = { class: "popup-actions" };
+  const _hoisted_5$1 = ["disabled", "onClick"];
+  const _hoisted_6$1 = { class: "popup-btn-label" };
+  const _sfc_main$2 = {
     __name: "TracePopup",
     props: {
       layer: { type: Object, default: null },
@@ -10521,9 +10643,9 @@ var LeafletEditApp = (function(exports) {
           class: "leaflet-edit-modal",
           onClick: withModifiers(close, ["self"])
         }, [
-          createBaseVNode("div", _hoisted_1$1, [
-            createBaseVNode("div", _hoisted_2, [
-              createBaseVNode("span", _hoisted_3, toDisplayString(__props.title), 1),
+          createBaseVNode("div", _hoisted_1$2, [
+            createBaseVNode("div", _hoisted_2$1, [
+              createBaseVNode("span", _hoisted_3$1, toDisplayString(__props.title), 1),
               createBaseVNode("button", {
                 type: "button",
                 class: "popup-close",
@@ -10531,7 +10653,7 @@ var LeafletEditApp = (function(exports) {
                 "aria-label": "Fermer"
               }, "×")
             ]),
-            createBaseVNode("div", _hoisted_4, [
+            createBaseVNode("div", _hoisted_4$1, [
               (openBlock(true), createElementBlock(Fragment, null, renderList(__props.actions, (action) => {
                 return openBlock(), createElementBlock("button", {
                   key: action.key,
@@ -10545,8 +10667,8 @@ var LeafletEditApp = (function(exports) {
                     class: normalizeClass(action.iconCls),
                     "aria-hidden": "true"
                   }, null, 2)) : createCommentVNode("", true),
-                  createBaseVNode("span", _hoisted_6, toDisplayString(action.text), 1)
-                ], 10, _hoisted_5);
+                  createBaseVNode("span", _hoisted_6$1, toDisplayString(action.text), 1)
+                ], 10, _hoisted_5$1);
               }), 128))
             ])
           ])
@@ -10554,7 +10676,120 @@ var LeafletEditApp = (function(exports) {
       };
     }
   };
-  const TracePopup = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-2c715f59"]]);
+  const TracePopup = /* @__PURE__ */ _export_sfc(_sfc_main$2, [["__scopeId", "data-v-2c715f59"]]);
+  const _hoisted_1$1 = { class: "import-box" };
+  const _hoisted_2 = { class: "import-header" };
+  const _hoisted_3 = { class: "import-title" };
+  const _hoisted_4 = { class: "import-body" };
+  const _hoisted_5 = { class: "import-row" };
+  const _hoisted_6 = { class: "import-row" };
+  const _hoisted_7 = {
+    key: 0,
+    class: "import-row"
+  };
+  const _hoisted_8 = { class: "import-filename" };
+  const _hoisted_9 = { class: "import-footer" };
+  const _sfc_main$1 = {
+    __name: "ImportModal",
+    props: {
+      title: { type: String, default: "Importer un fichier" },
+      filename: { type: String, default: "" },
+      name: { type: String, default: "" },
+      description: { type: String, default: "" },
+      confirmTitle: { type: String, default: "Importer" },
+      cancelTitle: { type: String, default: "Annuler" }
+    },
+    emits: ["confirm", "cancel", "close"],
+    setup(__props, { emit: __emit }) {
+      const props = __props;
+      const emit2 = __emit;
+      const form = /* @__PURE__ */ ref({
+        name: props.name || props.filename || "",
+        description: props.description || "",
+        filename: props.filename
+      });
+      function close() {
+        emit2("close");
+      }
+      function cancel() {
+        emit2("cancel");
+      }
+      function confirm() {
+        if (!form.value.name.trim()) {
+          alert("Veuillez saisir un nom pour la trace.");
+          return;
+        }
+        emit2("confirm", { name: form.value.name.trim(), description: form.value.description.trim() });
+      }
+      return (_ctx, _cache) => {
+        return openBlock(), createElementBlock("div", {
+          class: "leaflet-edit-modal",
+          onClick: withModifiers(close, ["self"])
+        }, [
+          createBaseVNode("div", _hoisted_1$1, [
+            createBaseVNode("div", _hoisted_2, [
+              createBaseVNode("h3", _hoisted_3, toDisplayString(__props.title), 1),
+              createBaseVNode("button", {
+                type: "button",
+                class: "import-close",
+                onClick: close,
+                "aria-label": "Fermer"
+              }, "×")
+            ]),
+            createBaseVNode("div", _hoisted_4, [
+              createBaseVNode("div", _hoisted_5, [
+                _cache[2] || (_cache[2] = createBaseVNode("label", { for: "import-name" }, [
+                  createBaseVNode("b", null, "Nom de la trace")
+                ], -1)),
+                withDirectives(createBaseVNode("input", {
+                  id: "import-name",
+                  type: "text",
+                  "onUpdate:modelValue": _cache[0] || (_cache[0] = ($event) => form.value.name = $event),
+                  maxlength: "255",
+                  placeholder: "Nom de la trace",
+                  autocomplete: "off"
+                }, null, 512), [
+                  [vModelText, form.value.name]
+                ])
+              ]),
+              createBaseVNode("div", _hoisted_6, [
+                _cache[3] || (_cache[3] = createBaseVNode("label", { for: "import-desc" }, [
+                  createBaseVNode("b", null, "Description")
+                ], -1)),
+                withDirectives(createBaseVNode("textarea", {
+                  id: "import-desc",
+                  "onUpdate:modelValue": _cache[1] || (_cache[1] = ($event) => form.value.description = $event),
+                  rows: "3",
+                  placeholder: "Description (optionnel)"
+                }, null, 512), [
+                  [vModelText, form.value.description]
+                ])
+              ]),
+              form.value.filename ? (openBlock(), createElementBlock("div", _hoisted_7, [
+                _cache[4] || (_cache[4] = createBaseVNode("label", null, [
+                  createBaseVNode("b", null, "Fichier source")
+                ], -1)),
+                createBaseVNode("span", _hoisted_8, toDisplayString(form.value.filename), 1)
+              ])) : createCommentVNode("", true)
+            ]),
+            createBaseVNode("div", _hoisted_9, [
+              createBaseVNode("button", {
+                type: "button",
+                class: "btn btn-cancel",
+                onClick: cancel
+              }, toDisplayString(__props.cancelTitle), 1),
+              createBaseVNode("button", {
+                type: "button",
+                class: "btn btn-confirm",
+                onClick: confirm
+              }, toDisplayString(__props.confirmTitle), 1)
+            ])
+          ])
+        ]);
+      };
+    }
+  };
+  const ImportModal = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-22cd905f"]]);
   const _hoisted_1 = { class: "leaflet-edit-map-modals" };
   const _sfc_main = {
     __name: "MapModals",
@@ -10578,6 +10813,14 @@ var LeafletEditApp = (function(exports) {
       const tracePopupLatlng = /* @__PURE__ */ ref(null);
       const tracePopupTitle = /* @__PURE__ */ ref("Trace");
       const tracePopupActions = /* @__PURE__ */ ref([]);
+      const importVisible = /* @__PURE__ */ ref(false);
+      const importTitle = /* @__PURE__ */ ref("Importer un fichier");
+      const importName = /* @__PURE__ */ ref("");
+      const importFilename = /* @__PURE__ */ ref("");
+      const importConfirmTitle = /* @__PURE__ */ ref("Importer");
+      const importCancelTitle = /* @__PURE__ */ ref("Annuler");
+      let importConfirmHandler = null;
+      let importCancelHandler = null;
       function handleTracePopupAction(action) {
         if (action && action.callback) {
           try {
@@ -10669,21 +10912,72 @@ var LeafletEditApp = (function(exports) {
       function handleStyleClose() {
         styleVisible.value = false;
       }
+      function onImportOpen(event) {
+        const detail = event.detail || {};
+        importVisible.value = true;
+        importTitle.value = detail.title || "Importer un fichier";
+        importName.value = detail.name || detail.filename || "";
+        importFilename.value = detail.filename || "";
+        importConfirmTitle.value = detail.confirmTitle || "Importer";
+        importCancelTitle.value = detail.cancelTitle || "Annuler";
+        importConfirmHandler = detail.onConfirm || null;
+        importCancelHandler = detail.onCancel || null;
+      }
+      function handleImportConfirm({ name, description }) {
+        if (typeof importConfirmHandler === "function") {
+          try {
+            importConfirmHandler(name, description);
+          } catch (err) {
+            console.error("[leaflet_edit][MapModals] import confirm handler error:", err);
+          }
+        }
+        importVisible.value = false;
+        importConfirmHandler = null;
+      }
+      function handleImportCancel() {
+        if (typeof importCancelHandler === "function") {
+          try {
+            importCancelHandler();
+          } catch (err) {
+            console.error("[leaflet_edit][MapModals] import cancel handler error:", err);
+          }
+        }
+        importVisible.value = false;
+        importConfirmHandler = null;
+        importCancelHandler = null;
+      }
+      function handleImportClose() {
+        if (typeof importCancelHandler === "function") {
+          try {
+            importCancelHandler();
+          } catch (err) {
+            console.error("[leaflet_edit][MapModals] import cancel handler error:", err);
+          }
+        }
+        importVisible.value = false;
+        importConfirmHandler = null;
+        importCancelHandler = null;
+      }
       function onModalClose() {
         modalVisible.value = false;
         tracePopupVisible.value = false;
+        importVisible.value = false;
       }
       onMounted(() => {
         document.addEventListener("leaflet-edit-modal-open", onModalOpen);
         document.addEventListener("leaflet-edit-modal-close", onModalClose);
         document.addEventListener("leaflet-edit-style-open", onStyleOpen);
         document.addEventListener("leaflet-edit-trace-popup-open", onTracePopupOpen);
+        document.addEventListener("leaflet-edit-import-open", onImportOpen);
+        document.addEventListener("leaflet-edit-save-modal-open", onImportOpen);
       });
       onBeforeUnmount(() => {
         document.removeEventListener("leaflet-edit-modal-open", onModalOpen);
         document.removeEventListener("leaflet-edit-modal-close", onModalClose);
         document.removeEventListener("leaflet-edit-style-open", onStyleOpen);
         document.removeEventListener("leaflet-edit-trace-popup-open", onTracePopupOpen);
+        document.removeEventListener("leaflet-edit-import-open", onImportOpen);
+        document.removeEventListener("leaflet-edit-save-modal-open", onImportOpen);
       });
       return (_ctx, _cache) => {
         return openBlock(), createElementBlock("div", _hoisted_1, [
@@ -10717,12 +11011,23 @@ var LeafletEditApp = (function(exports) {
             actions: tracePopupActions.value,
             onAction: handleTracePopupAction,
             onClose: handleTracePopupClose
-          }, null, 8, ["layer", "latlng", "title", "actions"])) : createCommentVNode("", true)
+          }, null, 8, ["layer", "latlng", "title", "actions"])) : createCommentVNode("", true),
+          importVisible.value ? (openBlock(), createBlock(ImportModal, {
+            key: 3,
+            title: importTitle.value,
+            name: importName.value,
+            filename: importFilename.value,
+            confirmTitle: importConfirmTitle.value,
+            cancelTitle: importCancelTitle.value,
+            onConfirm: handleImportConfirm,
+            onCancel: handleImportCancel,
+            onClose: handleImportClose
+          }, null, 8, ["title", "name", "filename", "confirmTitle", "cancelTitle"])) : createCommentVNode("", true)
         ]);
       };
     }
   };
-  const MapModals = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-65274fbb"]]);
+  const MapModals = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-0aea499f"]]);
   const version = "0.2.0";
   const apps = /* @__PURE__ */ new Map();
   let modalsApp = null;
