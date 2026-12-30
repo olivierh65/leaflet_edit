@@ -230,13 +230,23 @@ function evtContextShow(e) {
   } else {
     e.contextmenu.setDisabled(MENU.save, true);
   }
-  if (e.relatedTarget.pm.enabled()) {
+  // Garde : les couches sans Geoman (fonds Canvas, marqueurs…) n'ont pas
+  // de .pm — l'ancien accès direct e.relatedTarget.pm.enabled() levait une
+  // exception qui court-circuitait TOUT le reste de la mise à jour des
+  // états (save était géré, mais editlayer/désélection restaient tels quels).
+  var editingLayer = false;
+  try {
+    editingLayer = !!(e.relatedTarget.pm && typeof e.relatedTarget.pm.enabled === "function" && e.relatedTarget.pm.enabled());
+  } catch (err) {}
+  if (editingLayer) {
     e.contextmenu.setDisabled(MENU.editlayer, true);
-    e.contextmenu.setDisabled(MENU.finedit, false);
   } else {
     e.contextmenu.setDisabled(MENU.editlayer, false);
-    e.contextmenu.setDisabled(MENU.finedit, true);
   }
+  // « Désélectionner » n'est actif que si l'entité cliquée est
+  // sélectionnée — même règle que la popup tactile (buildTraceActions
+  // porte déjà la condition dans son enabled, ignorée côté contextmenu).
+  e.contextmenu.setDisabled(MENU.deselect, !isSelected(e.relatedTarget));
 }
 
 function defineContextMenu() {
