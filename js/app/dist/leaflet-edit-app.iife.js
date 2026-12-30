@@ -498,7 +498,7 @@ var LeafletEditApp = (function(exports) {
       disableDraw
     };
   }
-  function getTraceBaseStyle$1(layer) {
+  function getTraceBaseStyle(layer) {
     try {
       if (layer && layer.orig_style && (layer.orig_style.color !== void 0 || layer.orig_style.weight !== void 0)) {
         return {
@@ -697,7 +697,7 @@ var LeafletEditApp = (function(exports) {
         const arrowOpts = defaults();
         if (arrowOpts.contrast) {
           try {
-            const baseSt = getTraceBaseStyle$1(layer);
+            const baseSt = getTraceBaseStyle(layer);
             const baseColor = baseSt && baseSt.color || layer.options && layer.options.color || "#3388ff";
             const contrast = contrastColor(baseColor);
             arrowOpts.color = contrast;
@@ -1926,7 +1926,7 @@ var LeafletEditApp = (function(exports) {
       const fd = new FormData();
       fd.append("geojson", JSON.stringify(saveGeojson));
       try {
-        const baseStyle = getTraceBaseStyle$1(layer);
+        const baseStyle = getTraceBaseStyle(layer);
         fd.append("style", JSON.stringify({
           color: baseStyle.color,
           weight: baseStyle.weight,
@@ -2436,7 +2436,7 @@ var LeafletEditApp = (function(exports) {
       state.snapshot = snapshot;
       syncLegacy();
       try {
-        const baseStyle = getTraceBaseStyle$1(layer);
+        const baseStyle = getTraceBaseStyle(layer);
         if (baseStyle && typeof baseStyle === "object") {
           const cleanStyle = {};
           Object.keys(baseStyle).forEach((key) => {
@@ -2743,7 +2743,7 @@ var LeafletEditApp = (function(exports) {
           return;
         }
         const le = layer.defaultOptions && layer.defaultOptions.leafletEdit || {};
-        const st = getTraceBaseStyle$1(layer);
+        const st = getTraceBaseStyle(layer);
         const label = le.description || "Trace " + tid;
         const color = st.color && toHexColor(st.color) || "#3388ff";
         const weight = st.weight != null ? st.weight : 3;

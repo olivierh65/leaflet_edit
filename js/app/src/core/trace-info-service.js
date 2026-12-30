@@ -1,4 +1,5 @@
 import { escapeHtml } from "./html.js";
+import { getTraceBaseStyle } from "./trace-style.js";
 import { infoRow, dashOption, toHexColor, attrsTableHtml } from "./trace-info.js";
 
 /**
