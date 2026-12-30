@@ -10494,12 +10494,24 @@ var LeafletEditApp = (function(exports) {
     },
     emits: ["close", "action"],
     setup(__props, { emit: __emit }) {
+      const props = __props;
       const emit2 = __emit;
       function close() {
         emit2("close");
       }
+      function isEnabled(action) {
+        const check = action && action.enabled;
+        if (typeof check === "function") {
+          try {
+            return !!check({ relatedTarget: props.layer, latlng: props.latlng });
+          } catch (err) {
+            return false;
+          }
+        }
+        return !!check;
+      }
       function run(action) {
-        if (!action || !action.enabled) {
+        if (!action || !isEnabled(action)) {
           return;
         }
         emit2("action", action);
@@ -10524,8 +10536,8 @@ var LeafletEditApp = (function(exports) {
                 return openBlock(), createElementBlock("button", {
                   key: action.key,
                   type: "button",
-                  class: normalizeClass(["popup-btn leaflet-edit-trace-btn", { disabled: !action.enabled }]),
-                  disabled: !action.enabled,
+                  class: normalizeClass(["popup-btn leaflet-edit-trace-btn", { disabled: !isEnabled(action) }]),
+                  disabled: !isEnabled(action),
                   onClick: ($event) => run(action)
                 }, [
                   action.iconCls ? (openBlock(), createElementBlock("i", {
@@ -10542,7 +10554,7 @@ var LeafletEditApp = (function(exports) {
       };
     }
   };
-  const TracePopup = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-294cdff4"]]);
+  const TracePopup = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-2c715f59"]]);
   const _hoisted_1 = { class: "leaflet-edit-map-modals" };
   const _sfc_main = {
     __name: "MapModals",

@@ -124,7 +124,7 @@
 .btn-cancel[data-v-0f67408c] { background: #f8f9fa; color: #212529;
 }
 
-.leaflet-edit-modal[data-v-294cdff4] {
+.leaflet-edit-modal[data-v-2c715f59] {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.5);
@@ -133,7 +133,7 @@
   justify-content: center;
   z-index: 100000;
 }
-.popup-box[data-v-294cdff4] {
+.popup-box[data-v-2c715f59] {
   background: #fff;
   border-radius: 10px;
   box-shadow: 0 10px 28px rgb(15 23 42 / 22%);
@@ -141,16 +141,16 @@
   max-width: min(340px, calc(100vw - 24px));
   overflow: auto;
 }
-.popup-header[data-v-294cdff4] {
+.popup-header[data-v-2c715f59] {
   display: flex;
   justify-content: space-between;
   align-items: center;
   padding: 0.6rem 1rem;
   border-bottom: 1px solid rgb(15 23 42 / 10%);
 }
-.popup-title[data-v-294cdff4] { font-weight: 600; font-size: 1rem; color: #1f2937;
+.popup-title[data-v-2c715f59] { font-weight: 600; font-size: 1rem; color: #1f2937;
 }
-.popup-close[data-v-294cdff4] {
+.popup-close[data-v-2c715f59] {
   background: none;
   border: none;
   font-size: 1.5rem;
@@ -158,9 +158,9 @@
   padding: 0 0.4rem;
   cursor: pointer;
 }
-.popup-actions[data-v-294cdff4] { padding: 0.4rem; display: flex; flex-direction: column; gap: 0.2rem;
+.popup-actions[data-v-2c715f59] { padding: 0.4rem; display: flex; flex-direction: column; gap: 0.2rem;
 }
-.popup-btn[data-v-294cdff4] {
+.popup-btn[data-v-2c715f59] {
   width: 100%;
   display: flex;
   align-items: center;
@@ -177,13 +177,13 @@
   cursor: pointer;
   touch-action: manipulation;
 }
-.popup-btn i[data-v-294cdff4] { width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+.popup-btn i[data-v-2c715f59] { width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
 }
-.popup-btn-label[data-v-294cdff4] { overflow-wrap: anywhere;
+.popup-btn-label[data-v-2c715f59] { overflow-wrap: anywhere;
 }
-.popup-btn.disabled[data-v-294cdff4] { color: #9ca3af; cursor: not-allowed; opacity: 0.6;
+.popup-btn.disabled[data-v-2c715f59] { color: #9ca3af; cursor: not-allowed; opacity: 0.6;
 }
-.popup-btn[data-v-294cdff4]:not(.disabled):hover { background: #f1f5f9;
+.popup-btn[data-v-2c715f59]:not(.disabled):hover { background: #f1f5f9;
 }
 
 .leaflet-edit-map-modals[data-v-65274fbb] { position: fixed; inset: 0; z-index: 99999; pointer-events: none;

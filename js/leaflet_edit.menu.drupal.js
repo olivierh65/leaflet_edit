@@ -81,8 +81,33 @@ function buildTraceActions(evtLike) {
     { key: "closemenu", text: "Fermer le menu", iconCls: "fa-regular fa-circle-xmark", enabled: true, callback: closeContextMenu },
     { key: "styleedit", text: "Style interactif", iconCls: "fa-solid fa-palette", enabled: !!layer && leafletEditCan("edit"), callback: editStyleInteractive },
     { key: "deselect", text: "Désélectionner", iconCls: "fa-regular fa-square", enabled: function(e) { return !!(e && e.relatedTarget && isSelected(e.relatedTarget)); }, callback: function(e) { if (e && e.relatedTarget) { unselect_feature(e.relatedTarget); } } },
-    { key: "hide", text: "Masquer", iconCls: "fa-solid fa-eye-slash", enabled: function(e) { return !!(e && e.relatedTarget); }, callback: function(e) { if (e && e.relatedTarget) { e.relatedTarget.leafletEditSel = false; refreshTraceStyle(e.relatedTarget); } } },
+    { key: "hide", text: "Masquer", iconCls: "fa-solid fa-eye-slash", enabled: function(e) { return !!(e && e.relatedTarget); }, callback: function(e) { hideTraceLayer(e && e.relatedTarget); } },
   ];
+}
+
+/// Masque la trace visée (menu contextuel / popup tactile) : retire la
+/// couche de la carte, resynchronise la case du panneau de couches
+/// (visible = hasLayer, cf. syncPanelCheckbox) et nettoie la trace
+/// courante si c'était elle. Ne fait rien si la couche est déjà masquée
+/// (le ré-affichage passe par le panneau de couches, comme le toggle
+/// « Afficher / masquer » du détail fichier).
+function hideTraceLayer(layer) {
+  if (!layer || !map || !map.lMap) {
+    return;
+  }
+  try {
+    if (map.lMap.hasLayer(layer)) {
+      map.lMap.removeLayer(layer);
+    }
+    if (typeof syncPanelCheckbox === "function") {
+      syncPanelCheckbox(layer);
+    }
+    if (map.lMap.leafletEdit && map.lMap.leafletEdit.currentTrace === layer) {
+      map.lMap.leafletEdit.currentTrace = null;
+    }
+  } catch (err) {
+    console.error("[leaflet_edit] Masquer :", err);
+  }
 }
 
 /// Ferme le menu contextuel sans lancer de commande.
@@ -533,6 +558,24 @@ function evtFeatureClick(e) {
   if (!editing && typeof isStyleEditorActive === "function" && isStyleEditorActive()) {
     return;
   }
+  // Mobile : un APPUI LONG ouvre directement la popup d'actions SANS
+  // basculer la sélection. L'appui long génère lui aussi un événement
+  // click : faire le toggle d'abord la désélectionnerait (le tap initial
+  // l'avait sélectionnée) et « Désélectionner » n'aurait plus d'effet
+  // visible dans la popup. La sélection reste donc intacte.
+  if (!editing && isTouchDevice() && leWasLongPress()) {
+    try {
+      if (map && map.lMap) {
+        map.lMap.leafletEdit = map.lMap.leafletEdit || {};
+        map.lMap.leafletEdit.suppressMapClickUntil = Date.now() + 400;
+      }
+    } catch (err) {}
+    openTracePopup({
+      relatedTarget: e.sourceTarget,
+      latlng: e.latlng || null,
+    });
+    return;
+  }
   if (!editing) {
     if (isSelected(e.sourceTarget)) {
       // Toggle : re-cliquer la trace sélectionnée la désélectionne.
@@ -574,20 +617,6 @@ function evtFeatureClick(e) {
       L.DomEvent.stopPropagation(e.originalEvent);
     }
   } catch (err) {}
-  if (!isTouchDevice()) {
-    return;
-  }
-  if (editing) {
-    return;
-  }
-  // Mobile : tap = sélection seule, appui long = popup d'actions.
-  if (!leWasLongPress()) {
-    return;
-  }
-  openTracePopup({
-    relatedTarget: e.sourceTarget,
-    latlng: e.latlng || null,
-  });
 }
 
 function evtFeatureContextmenu(e) {

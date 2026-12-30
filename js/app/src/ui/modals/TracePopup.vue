@@ -11,8 +11,8 @@
           :key="action.key"
           type="button"
           class="popup-btn leaflet-edit-trace-btn"
-          :class="{ disabled: !action.enabled }"
-          :disabled="!action.enabled"
+          :class="{ disabled: !isEnabled(action) }"
+          :disabled="!isEnabled(action)"
           @click="run(action)"
         >
           <i v-if="action.iconCls" :class="action.iconCls" aria-hidden="true"></i>
@@ -43,8 +43,28 @@ function close() {
   emit("close");
 }
 
+/**
+ * Évalue l'état actif d'une action. Les actions héritées du legacy
+ * (buildTraceActions) portent soit un booléen, soit une FONCTION qui
+ * reçoit l'événement ({ relatedTarget, latlng }) : une fonction est
+ * toujours truthy, il faut donc l'APPELER (sinon les boutons concernés
+ * ne sont jamais désactivés alors qu'ils ne s'appliquent pas).
+ */
+function isEnabled(action) {
+  const check = action && action.enabled;
+  if (typeof check === "function") {
+    try {
+      return !!check({ relatedTarget: props.layer, latlng: props.latlng });
+    }
+    catch (err) {
+      return false;
+    }
+  }
+  return !!check;
+}
+
 function run(action) {
-  if (!action || !action.enabled) {
+  if (!action || !isEnabled(action)) {
     return;
   }
   emit("action", action);
