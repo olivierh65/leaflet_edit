@@ -2150,10 +2150,22 @@ function importTrack(track, file) {
       filename = String(file.name);
     }
   } catch (errName) {}
+  var distanceMarkers = {
+    lazy: true,
+    offset: 1000,
+    showAll: 14,
+    cssClass: "leaflet-edit-km-marker",
+    textFunction: function (distance) {
+      return (distance / 1000) + " km";
+    },
+  };
   var lay = new L.geoJSON(geojson, {
     pointToLayer: function (f, latlng) {
       return L.circleMarker(latlng, f.style || { color: "red", weight: 5 });
     },
+    // Sans cette option, le plugin leaflet-distance-markers ne cree pas
+    // _distanceMarkers à l'ajout : addDistanceMarkers() au survol est no-op.
+    distanceMarkers: distanceMarkers,
   });
   var imported = 0;
   // Chaque trace du fichier devient une trace metier a part entiere :
@@ -2178,6 +2190,8 @@ function importTrack(track, file) {
         _renderer: "svg",
       };
       value.defaultOptions.style = value.defaultOptions.style || (value.feature && value.feature.style) || null;
+      value.options = value.options || {};
+      value.options.distanceMarkers = value.options.distanceMarkers || distanceMarkers;
       value.feature = value.feature || { type: "Feature", properties: {}, geometry: null };
       processLoadedData(value);
       if (map && typeof map.registerTraceLayer === "function") {
