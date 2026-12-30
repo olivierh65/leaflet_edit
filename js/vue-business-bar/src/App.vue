@@ -4,41 +4,62 @@
     class="le-vue-business-bar"
     role="toolbar"
     :aria-label="ariaLabel"
+    data-business-bar-engine="vue"
   >
-    <div
-      v-for="(group, groupIndex) in groups"
-      :key="group.id"
-      class="le-vue-business-bar__group"
-    >
-      <button
-        type="button"
-        class="le-vue-business-bar__main"
-        :class="{ 'is-open': openGroup === groupIndex }"
-        :title="group.title"
-        :aria-label="group.title"
-        :aria-expanded="openGroup === groupIndex ? 'true' : 'false'"
-        @click.stop="toggle(groupIndex)"
-      >
-        <span class="le-vue-business-bar__icon" aria-hidden="true" v-html="group.icon"></span>
-      </button>
-
+    <div class="le-vue-business-bar__bar">
       <div
-        v-if="openGroup === groupIndex"
-        class="le-vue-business-bar__menu"
-        role="menu"
+        v-for="(group, groupIndex) in groups"
+        :key="group.id"
+        class="le-vue-business-bar__group"
       >
         <button
-          v-for="item in group.items"
-          :key="item.id"
           type="button"
-          class="le-vue-business-bar__item"
-          role="menuitem"
-          :title="item.title"
-          :aria-label="item.title"
-          @click.stop="run(item)"
+          class="le-vue-business-bar__main"
+          :class="{ 'is-open': openGroup === groupIndex }"
+          :title="group.title"
+          :aria-label="group.title"
+          aria-haspopup="menu"
+          :aria-expanded="openGroup === groupIndex ? 'true' : 'false'"
+          @click.stop="toggle(groupIndex)"
         >
-          <span class="le-vue-business-bar__icon" aria-hidden="true" v-html="item.icon"></span>
+          <span class="le-vue-business-bar__icon" aria-hidden="true" v-html="group.icon"></span>
+          <span class="le-vue-business-bar__label">{{ group.shortTitle || group.title }}</span>
+          <svg
+            class="le-vue-business-bar__chevron"
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="14"
+            height="14"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
         </button>
+
+        <div
+          v-if="openGroup === groupIndex"
+          class="le-vue-business-bar__menu"
+          role="menu"
+          :aria-label="group.title"
+        >
+          <button
+            v-for="item in group.items"
+            :key="item.id"
+            type="button"
+            class="le-vue-business-bar__item"
+            role="menuitem"
+            :title="item.title"
+            :aria-label="item.title"
+            @click.stop="run(item)"
+          >
+            <span class="le-vue-business-bar__item-icon" aria-hidden="true" v-html="item.icon"></span>
+            <span class="le-vue-business-bar__item-label">{{ item.title }}</span>
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -81,12 +102,19 @@ function toggle(index) {
 function run(item) {
   const command = props.commands[item.id];
   if (typeof command === "function") {
+    console.info("[leaflet_edit][vue] Action exécutée", {
+      id: item.id,
+      title: item.title,
+    });
     try {
       command();
     }
     catch (err) {
       console.error("[leaflet_edit] Vue business bar action:", err);
     }
+  }
+  else {
+    console.warn("[leaflet_edit][vue] Action introuvable", item.id);
   }
   close();
 }

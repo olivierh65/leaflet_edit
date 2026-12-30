@@ -246,6 +246,44 @@ var LeafletEditVueBusinessBar = (function(exports) {
   function toComparableString(value) {
     return Object.getPrototypeOf(value) === null && value[Symbol.toPrimitive] == null && typeof value.toString !== "function" && typeof value.valueOf !== "function" ? toTypeString(value) : String(value);
   }
+  const isRef$1 = (val) => {
+    return !!(val && val["__v_isRef"] === true);
+  };
+  const toDisplayString = (val) => {
+    return isString(val) ? val : val == null ? "" : isArray(val) || isObject(val) && (val.toString === objectToString || !isFunction(val.toString)) ? isRef$1(val) ? toDisplayString(val.value) : JSON.stringify(val, replacer, 2) : String(val);
+  };
+  const replacer = (_key, val) => {
+    if (isRef$1(val)) {
+      return replacer(_key, val.value);
+    } else if (isMap(val)) {
+      return {
+        [`Map(${val.size})`]: [...val.entries()].reduce(
+          (entries, [key, val2], i) => {
+            entries[stringifySymbol(key, i) + " =>"] = val2;
+            return entries;
+          },
+          {}
+        )
+      };
+    } else if (isSet(val)) {
+      return {
+        [`Set(${val.size})`]: [...val.values()].map((v) => stringifySymbol(v))
+      };
+    } else if (isSymbol(val)) {
+      return stringifySymbol(val);
+    } else if (isObject(val) && !isArray(val) && !isPlainObject(val)) {
+      return String(val);
+    }
+    return val;
+  };
+  const stringifySymbol = (v, i = "") => {
+    var _a;
+    return (
+      // Symbol.description in es2019+ so we need to cast here to pass
+      // the lib: es2016 check
+      isSymbol(v) ? `Symbol(${(_a = v.description) != null ? _a : i})` : v
+    );
+  };
   let activeEffectScope;
   class EffectScope {
     // TODO isolatedDeclarations "__v_skip"
@@ -3273,7 +3311,7 @@ var LeafletEditVueBusinessBar = (function(exports) {
         _container: null,
         _context: context,
         _instance: null,
-        version,
+        version: version$1,
         get config() {
           return context.config;
         },
@@ -6142,7 +6180,7 @@ var LeafletEditVueBusinessBar = (function(exports) {
     const c = /* @__PURE__ */ computed$1(getterOrOptions, debugOptions, isInSSRComponentSetup);
     return c;
   };
-  const version = "3.5.48";
+  const version$1 = "3.5.48";
   let policy = void 0;
   const tt = typeof window !== "undefined" && window.trustedTypes;
   if (tt) {
@@ -6648,15 +6686,14 @@ var LeafletEditVueBusinessBar = (function(exports) {
     return container;
   }
   const _hoisted_1 = ["aria-label"];
-  const _hoisted_2 = ["title", "aria-label", "aria-expanded", "onClick"];
-  const _hoisted_3 = ["innerHTML"];
-  const _hoisted_4 = {
-    key: 0,
-    class: "le-vue-business-bar__menu",
-    role: "menu"
-  };
-  const _hoisted_5 = ["title", "aria-label", "onClick"];
-  const _hoisted_6 = ["innerHTML"];
+  const _hoisted_2 = { class: "le-vue-business-bar__bar" };
+  const _hoisted_3 = ["title", "aria-label", "aria-expanded", "onClick"];
+  const _hoisted_4 = ["innerHTML"];
+  const _hoisted_5 = { class: "le-vue-business-bar__label" };
+  const _hoisted_6 = ["aria-label"];
+  const _hoisted_7 = ["title", "aria-label", "onClick"];
+  const _hoisted_8 = ["innerHTML"];
+  const _hoisted_9 = { class: "le-vue-business-bar__item-label" };
   const _sfc_main = {
     __name: "App",
     props: {
@@ -6691,11 +6728,17 @@ var LeafletEditVueBusinessBar = (function(exports) {
       function run(item) {
         const command = props.commands[item.id];
         if (typeof command === "function") {
+          console.info("[leaflet_edit][vue] Action exécutée", {
+            id: item.id,
+            title: item.title
+          });
           try {
             command();
           } catch (err) {
             console.error("[leaflet_edit] Vue business bar action:", err);
           }
+        } else {
+          console.warn("[leaflet_edit][vue] Action introuvable", item.id);
         }
         close();
       }
@@ -6741,62 +6784,95 @@ var LeafletEditVueBusinessBar = (function(exports) {
           ref: rootEl,
           class: "le-vue-business-bar",
           role: "toolbar",
-          "aria-label": __props.ariaLabel
+          "aria-label": __props.ariaLabel,
+          "data-business-bar-engine": "vue"
         }, [
-          (openBlock(true), createElementBlock(Fragment, null, renderList(__props.groups, (group, groupIndex) => {
-            return openBlock(), createElementBlock("div", {
-              key: group.id,
-              class: "le-vue-business-bar__group"
-            }, [
-              createBaseVNode("button", {
-                type: "button",
-                class: normalizeClass(["le-vue-business-bar__main", { "is-open": openGroup.value === groupIndex }]),
-                title: group.title,
-                "aria-label": group.title,
-                "aria-expanded": openGroup.value === groupIndex ? "true" : "false",
-                onClick: withModifiers(($event) => toggle(groupIndex), ["stop"])
+          createBaseVNode("div", _hoisted_2, [
+            (openBlock(true), createElementBlock(Fragment, null, renderList(__props.groups, (group, groupIndex) => {
+              return openBlock(), createElementBlock("div", {
+                key: group.id,
+                class: "le-vue-business-bar__group"
               }, [
-                createBaseVNode("span", {
-                  class: "le-vue-business-bar__icon",
-                  "aria-hidden": "true",
-                  innerHTML: group.icon
-                }, null, 8, _hoisted_3)
-              ], 10, _hoisted_2),
-              openGroup.value === groupIndex ? (openBlock(), createElementBlock("div", _hoisted_4, [
-                (openBlock(true), createElementBlock(Fragment, null, renderList(group.items, (item) => {
-                  return openBlock(), createElementBlock("button", {
-                    key: item.id,
-                    type: "button",
-                    class: "le-vue-business-bar__item",
-                    role: "menuitem",
-                    title: item.title,
-                    "aria-label": item.title,
-                    onClick: withModifiers(($event) => run(item), ["stop"])
+                createBaseVNode("button", {
+                  type: "button",
+                  class: normalizeClass(["le-vue-business-bar__main", { "is-open": openGroup.value === groupIndex }]),
+                  title: group.title,
+                  "aria-label": group.title,
+                  "aria-haspopup": "menu",
+                  "aria-expanded": openGroup.value === groupIndex ? "true" : "false",
+                  onClick: withModifiers(($event) => toggle(groupIndex), ["stop"])
+                }, [
+                  createBaseVNode("span", {
+                    class: "le-vue-business-bar__icon",
+                    "aria-hidden": "true",
+                    innerHTML: group.icon
+                  }, null, 8, _hoisted_4),
+                  createBaseVNode("span", _hoisted_5, toDisplayString(group.shortTitle || group.title), 1),
+                  _cache[0] || (_cache[0] = createBaseVNode("svg", {
+                    class: "le-vue-business-bar__chevron",
+                    "aria-hidden": "true",
+                    viewBox: "0 0 24 24",
+                    width: "14",
+                    height: "14",
+                    fill: "none",
+                    stroke: "currentColor",
+                    "stroke-width": "2.4",
+                    "stroke-linecap": "round",
+                    "stroke-linejoin": "round"
                   }, [
-                    createBaseVNode("span", {
-                      class: "le-vue-business-bar__icon",
-                      "aria-hidden": "true",
-                      innerHTML: item.icon
-                    }, null, 8, _hoisted_6)
-                  ], 8, _hoisted_5);
-                }), 128))
-              ])) : createCommentVNode("", true)
-            ]);
-          }), 128))
+                    createBaseVNode("polyline", { points: "6 9 12 15 18 9" })
+                  ], -1))
+                ], 10, _hoisted_3),
+                openGroup.value === groupIndex ? (openBlock(), createElementBlock("div", {
+                  key: 0,
+                  class: "le-vue-business-bar__menu",
+                  role: "menu",
+                  "aria-label": group.title
+                }, [
+                  (openBlock(true), createElementBlock(Fragment, null, renderList(group.items, (item) => {
+                    return openBlock(), createElementBlock("button", {
+                      key: item.id,
+                      type: "button",
+                      class: "le-vue-business-bar__item",
+                      role: "menuitem",
+                      title: item.title,
+                      "aria-label": item.title,
+                      onClick: withModifiers(($event) => run(item), ["stop"])
+                    }, [
+                      createBaseVNode("span", {
+                        class: "le-vue-business-bar__item-icon",
+                        "aria-hidden": "true",
+                        innerHTML: item.icon
+                      }, null, 8, _hoisted_8),
+                      createBaseVNode("span", _hoisted_9, toDisplayString(item.title), 1)
+                    ], 8, _hoisted_7);
+                  }), 128))
+                ], 8, _hoisted_6)) : createCommentVNode("", true)
+              ]);
+            }), 128))
+          ])
         ], 8, _hoisted_1);
       };
     }
   };
+  const version = "0.1.0";
   function mount(container, props) {
+    console.info("[leaflet_edit][vue] Montage de la barre métier Vue", {
+      version,
+      groups: (props.groups || []).length
+    });
     const app = createApp(_sfc_main, props);
     app.mount(container);
+    console.info("[leaflet_edit][vue] Barre métier Vue montée", { version });
     return {
       unmount() {
+        console.info("[leaflet_edit][vue] Démontage de la barre métier Vue", { version });
         app.unmount();
       }
     };
   }
   exports.mount = mount;
+  exports.version = version;
   Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
   return exports;
 })({});

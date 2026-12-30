@@ -1359,6 +1359,7 @@ function addBusinessBar() {
     buttons.push({
       icon: LE_ICONS.file,
       title: "Fichier : import / save / export",
+      shortTitle: "Fichier",
       items: fileItems,
     });
   }
@@ -1366,12 +1367,14 @@ function addBusinessBar() {
     buttons.push({
       icon: LE_ICONS.edit,
       title: "Edition des traces",
+      shortTitle: "Édition",
       items: editItems,
     });
   }
   buttons.push({
     icon: LE_ICONS.tools,
     title: "Outils : plein ecran / cadrage / localisation",
+    shortTitle: "Outils",
     items: toolsItems,
   });
 
@@ -1388,12 +1391,12 @@ function addBusinessBar() {
 
   // POC : barre metier rendue par Vue si le reglage global est actif et
   // que le bundle IIFE est charge. Sinon on conserve cascadeButtons.
-  var useVueBar = !!(
-    map.lMap.leafletEdit &&
-    map.lMap.leafletEdit.vueBusinessBar &&
+  var vueRequested = !!(map.lMap.leafletEdit && map.lMap.leafletEdit.vueBusinessBar);
+  var vueBundleReady = !!(
     window.LeafletEditVueBusinessBar &&
     typeof window.LeafletEditVueBusinessBar.mount === "function"
   );
+  var useVueBar = !!(vueRequested && vueBundleReady);
   if (useVueBar) {
     var commands = {};
     var vueGroups = buttons.map(function (group, groupIndex) {
@@ -1401,6 +1404,7 @@ function addBusinessBar() {
         id: "group-" + groupIndex,
         icon: group.icon,
         title: group.title,
+        shortTitle: group.shortTitle || group.title,
         items: (group.items || []).map(function (item, itemIndex) {
           var id = "action-" + groupIndex + "-" + itemIndex;
           if (typeof item.command === "function") {
@@ -1414,6 +1418,12 @@ function addBusinessBar() {
         }),
       };
     });
+    console.info("[leaflet_edit] Barre métier : version Vue.js utilisée", {
+      engine: "vue",
+      groups: vueGroups.length,
+      actions: Object.keys(commands).length,
+      bundleVersion: window.LeafletEditVueBusinessBar.version || "inconnue",
+    });
     var VueBusinessBarControl = L.Control.extend({
       options: { position: "topcenter" },
       onAdd: function (lmap) {
@@ -1421,6 +1431,7 @@ function addBusinessBar() {
           "div",
           "leaflet-control leaflet-control-businessBar-vue"
         );
+        container.setAttribute("data-business-bar-engine", "vue");
         L.DomEvent.disableClickPropagation(container);
         try {
           if (typeof L.DomEvent.disableScrollPropagation === "function") {
@@ -1459,7 +1470,19 @@ function addBusinessBar() {
     var vueBar = new VueBusinessBarControl().addTo(map.lMap);
     map.lMap.leafletEdit = map.lMap.leafletEdit || {};
     map.lMap.leafletEdit.businessBar = vueBar;
+    map.lMap.leafletEdit.businessBarEngine = "vue";
     return;
+  }
+
+  if (vueRequested && !vueBundleReady) {
+    console.warn(
+      "[leaflet_edit] Barre métier : vue_business_bar actif mais bundle Vue absent -> fallback legacy cascadeButtons"
+    );
+  } else {
+    console.info("[leaflet_edit] Barre métier : version legacy cascadeButtons utilisée", {
+      engine: "legacy",
+      reason: vueRequested ? "bundle Vue indisponible" : "vue_business_bar désactivé",
+    });
   }
 
   var bar = L.cascadeButtons(buttons, {
@@ -1470,6 +1493,13 @@ function addBusinessBar() {
 
   map.lMap.leafletEdit = map.lMap.leafletEdit || {};
   map.lMap.leafletEdit.businessBar = bar;
+  map.lMap.leafletEdit.businessBarEngine = "legacy";
+  try {
+    var legacyContainer = bar.getContainer ? bar.getContainer() : bar._container;
+    if (legacyContainer) {
+      legacyContainer.setAttribute("data-business-bar-engine", "legacy");
+    }
+  } catch (err) {}
 }
 
 
