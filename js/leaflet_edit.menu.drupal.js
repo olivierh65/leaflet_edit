@@ -1572,14 +1572,20 @@ function saveEntity(e) {
 async function exportGPX(e) {
   console.log("export GPX");
 
-  select_feature(e.relatedTarget, 5000);
+  var cur = e.relatedTarget;
+  var type = "";
+  try {
+    type = (cur.feature && cur.feature.properties && cur.feature.properties.type) || "";
+  } catch (err) {}
+  select_feature(cur, 5000);
 
   var fd = new FormData();
-  fd.append("geojson", JSON.stringify(e.relatedTarget.toGeoJSON()));
-  fd.append("filename", e.relatedTarget.defaultOptions.leafletEdit.filename);
+  // Contrat serveur : le payload est une liste d'objets {geojson, type}.
+  fd.append("geojson", JSON.stringify([{ geojson: cur.toGeoJSON(), type: type }]));
+  fd.append("filename", cur.defaultOptions.leafletEdit.filename);
   fd.append(
     "description",
-    e.relatedTarget.defaultOptions.leafletEdit.description
+    cur.defaultOptions.leafletEdit.description
   );
 
   jQuery.ajax({
@@ -1589,36 +1595,34 @@ async function exportGPX(e) {
     contentType: false,
     processData: false,
     success: function (response) {
-      filename =
-        response.filename +
-        (response.description.length > 0 ? "-" + response.description : "") +
-        ".gpx";
-      //Check the Browser type and download the File.
-      var isIE = false || !!document.documentMode;
-      if (isIE) {
-        window.navigator.msSaveBlob(
-          new Blob([response.gpx]),
-          filename,
-          "text/octet-stream"
-        );
-      } else {
-        var conv = document.createElement("a");
-        conv.setAttribute(
-          "href",
-          "data:text/octet-stream;charset=utf-8," +
-            encodeURIComponent(response.gpx)
-        );
-        conv.setAttribute("download", filename);
-        conv.style.display = "none";
-        document.body.appendChild(conv);
-        conv.click();
-        document.body.removeChild(conv);
-      }
-
-      map.lMap.notification.success("Export GPX", "Export " + filename + " OK");
+      var documents = (response && Array.isArray(response.gpx)) ? response.gpx : [];
+      documents.forEach(function (g) {
+        var filename = g.filename + ".gpx";
+        //Check the Browser type and download the File.
+        var isIE = false || !!document.documentMode;
+        if (isIE) {
+          window.navigator.msSaveBlob(
+            new Blob([g.gpx]),
+            filename,
+            "text/octet-stream"
+          );
+        } else {
+          var conv = document.createElement("a");
+          conv.setAttribute(
+            "href",
+            "data:text/octet-stream;charset=utf-8," + encodeURIComponent(g.gpx)
+          );
+          conv.setAttribute("download", filename);
+          conv.style.display = "none";
+          document.body.appendChild(conv);
+          conv.click();
+          document.body.removeChild(conv);
+        }
+        map.lMap.notification.success("Export GPX", "Export " + filename + " OK");
+      });
     },
-    error: function (response) {
-      map.lMap.notification.error("Export GPX", "Export " + filename + " KO");
+    error: function () {
+      map.lMap.notification.error("Export GPX", "Export KO");
     },
   });
 }
@@ -1648,7 +1652,7 @@ async function exportGPXAll(e) {
     }
   }
 
-  data = [
+  var data = [
     {
       geojson: cur.toGeoJSON(),
       type: layerType(cur),
@@ -1689,7 +1693,7 @@ async function exportGPXAll(e) {
     processData: false,
     success: function (response) {
       response.gpx.forEach((g) => {
-        filename = g.filename + ".gpx";
+        var filename = g.filename + ".gpx";
         //Check the Browser type and download the File.
         var isIE = false || !!document.documentMode;
         if (isIE) {
@@ -1732,7 +1736,7 @@ async function exportGPXAllMerge(e) {
     (cur.options && cur.options.leafletEdit) || {};
   var curSource = curLe.filename || "";
 
-  data = [];
+  var data = [];
   Object.values((map && map.leafletEditTraces) || {}).forEach(function (lvalue) {
     if (!lvalue || !lvalue.toGeoJSON || !lvalue.feature) {
       return;
@@ -1772,7 +1776,7 @@ async function exportGPXAllMerge(e) {
     processData: false,
     success: function (response) {
       response.gpx.forEach((g) => {
-        filename = g.filename + ".gpx";
+        var filename = g.filename + ".gpx";
         //Check the Browser type and download the File.
         var isIE = false || !!document.documentMode;
         if (isIE) {
