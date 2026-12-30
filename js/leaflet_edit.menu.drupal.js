@@ -461,18 +461,6 @@ function requestFullscreen(id) {
   return isFullscreenSupported;
 }
 
-function evtLayerEdit(e) {
-  console.log(e);
-  // update distanceMarkers on each change
-  if (e.layer.updateDistanceMarkers) {
-    e.layer.updateDistanceMarkers(map.lMap);
-  }
-}
-
-function evtLayerUpdate(e) {
-  console.log(e);
-  setUpdated(e.layer);
-}
 // var map1 = L.map('map', context_menu);
 /// Appui long tactile : le 'click' Leaflet ne distingue pas tap et appui
 /// long. On mesure nous-mêmes (touchstart -> click) : durée minimale +
@@ -636,18 +624,6 @@ function evtFeatureDblClick(e) {
   }
 }
 
-function evtLayerMouseover(e) {
-  // Logs désactivés : se déclenchent à chaque survol de trace (bruit console).
-  // console.log("Mouseover: " + e);
-  // e.sourceTarget.addDistanceMarkers();
-}
-
-function evtLayerMouseout(e) {
-  // Logs désactivés : voir evtLayerMouseover.
-  // console.log("Mouseout: " + e);
-  // e.sourceTarget.removeDistanceMarkers();
-}
-
 function evtFeatureTooltipopen(e) {
   // Points kilométriques au survol : seulement si l'option "Points km"
   // est activée dans la barre Outils (désactivée par défaut).
@@ -703,12 +679,6 @@ function isStyleEditorActive() {
   return !!(app && app.services.styleSession && app.services.styleSession.isActive());
 }
 
-// Une édition géométrique Geoman est-elle en cours (édition ou dessin) ?
-function isGeomanBusy() {
-  var app = leafletEditCoreApp();
-  return !!(app && app.adapters.geoman && app.adapters.geoman.isBusy(app.traceStore.list()));
-}
-
 // Ouvre le StyleEditor sur une trace explicite (menu contextuel / popup)
 // ou délègue l'action courante (toggle / trace courante) au core.
 function editStyleInteractive(e) {
@@ -721,82 +691,6 @@ function editStyleInteractive(e) {
     return app.services.styleSession.open(layer);
   }
   return app.actions.editStyleInteractive();
-}
-
-// Termine la session de style (valide ou restaure le snapshot).
-function finishStyleSession(commit) {
-  var app = leafletEditCoreApp();
-  if (!app) {
-    return false;
-  }
-  return app.services.styleSession.finish(commit);
-}
-
-// Flèches de sens des traces (barre Outils), via core/adapters.
-var LE_TURF_SIMPLIFY_FALLBACK = {
-  tolerance: 0.0001,
-  highQuality: true,
-};
-
-// Reads the Arrowheads settings configured on the content type via core.
-function getArrowsDefaults() {
-  var app = leafletEditCoreApp();
-  if (app) {
-    return app.adapters.arrowheads.defaults();
-  }
-  return {
-    yawn: 50,
-    size: "30px",
-    frequency: "endonly",
-    fill: true,
-    contrast: true,
-  };
-}
-
-// Reads the Turf simplify settings configured on the content type
-// (formatter 'Turf Settings'), with safe fallbacks.
-function getTurfSimplifyOptions() {
-  var out = {
-    tolerance: LE_TURF_SIMPLIFY_FALLBACK.tolerance,
-    highQuality: LE_TURF_SIMPLIFY_FALLBACK.highQuality,
-  };
-  try {
-    var turf = drupalSettings[mapid] &&
-      drupalSettings[mapid].leaflet_edit &&
-      drupalSettings[mapid].leaflet_edit.turf;
-    var cfg = turf && turf.simplify;
-    if (!cfg) {
-      return out;
-    }
-    var tolerance = parseFloat(cfg.tolerance);
-    if (!isNaN(tolerance) && tolerance >= 0) {
-      out.tolerance = tolerance;
-    }
-    out.highQuality = !!cfg.high_quality;
-  } catch (err) {}
-  return out;
-}
-
-// Is the Turf 'simplify' operation enabled on the content type ?
-// (Absent settings = legacy displays : enabled.)
-function isTurfSimplifyEnabled() {
-  try {
-    var turf = drupalSettings[mapid] &&
-      drupalSettings[mapid].leaflet_edit &&
-      drupalSettings[mapid].leaflet_edit.turf;
-    if (!turf || !turf.operations) {
-      return true;
-    }
-    return !!turf.operations.simplify;
-  } catch (err) {
-    return true;
-  }
-}
-
-// Le plugin leaflet-arrowheads est-il chargé ?
-function arrowsPluginLoaded() {
-  var app = leafletEditCoreApp();
-  return app ? app.adapters.arrowheads.pluginLoaded() : false;
 }
 
 function isArrowsEnabled() {
@@ -857,10 +751,6 @@ function evtFeatureMarkerdragEnd(e) {
   map.lMap.dragging._enabled = true;
 }
 
-function evtPanelAdd(e) {
-  console.log("PanelAdd: " + e);
-}
-
 function showCoordinates(e) {
   var le = (e.relatedTarget.defaultOptions && e.relatedTarget.defaultOptions.leafletEdit) ||
     (e.relatedTarget.options && e.relatedTarget.options.leafletEdit) || {};
@@ -899,15 +789,6 @@ function finEditLayer(e, save) {
     return false;
   }
   return app.services.traceEdit.finishEdit(e && e.relatedTarget, save);
-}
-
-function moveValidation(layer, marker, event) {
-  return true;
-}
-
-function removeValidation(obj) {
-  evt = obj.event;
-  return true;
 }
 
 function leafletEditEndpoint(key, fallback) {
@@ -1195,65 +1076,6 @@ async function exportGPXAllMerge(e) {
   return false;
 }
 
-async function exportGPX__(e) {
-  console.log("exportGPX");
-  let fileHandle;
-  try {
-    fileHandle = await getNewFileHandle();
-  } catch (ex) {
-    if (ex.name === "AbortError") {
-      return;
-    }
-    const msg = "An error occured trying to open the file.";
-    console.error(msg, ex);
-    alert(msg);
-    return;
-  }
-  try {
-    await writeFile(fileHandle, togpx(e.relatedTarget.toGeoJSON()));
-  } catch (ex) {
-    const msg = "Unable to save file.";
-    console.error(msg, ex);
-    alert(msg);
-    return;
-  }
-}
-
-async function getNewFileHandle() {
-  const options = {
-    types: [
-      {
-        description: "GPX documents",
-        accept: {
-          "text/plain": [".gpx"],
-        },
-      },
-    ],
-  };
-  const handle = await window.showSaveFilePicker(options);
-  return handle;
-}
-
-async function writeFile(fileHandle, contents) {
-  // Support for Chrome 82 and earlier.
-  if (fileHandle.createWriter) {
-    // Create a writer (request permission if necessary).
-    const writer = await fileHandle.createWriter();
-    // Write the full length of the contents
-    await writer.write(0, contents);
-    // Close the file and write the contents to disk
-    await writer.close();
-    return;
-  }
-  // For Chrome 83 and later.
-  // Create a FileSystemWritableFileStream to write to.
-  const writable = await fileHandle.createWritable();
-  // Write the contents of the file to the stream.
-  await writable.write(contents);
-  // Close the file and write the contents to disk.
-  await writable.close();
-}
-
 function simplify(e) {
   var app = leafletEditCoreApp();
   if (app && app.services && app.services.traceEdit) {
@@ -1277,24 +1099,6 @@ function readLocalFile(e, file_type) {
   }
   console.warn("[leaflet_edit] Actions core indisponibles pour l'import.");
   return false;
-}
-
-function readSingleFile(e) {
-  var file = e.target.files[0];
-  if (!file) {
-    return;
-  }
-  var file_infos = e.target.files;
-  var reader = new FileReader();
-  reader.onload = (function (file_infos) {
-    var fileInfos = file_infos;
-    return function (e) {
-      var contents = e.target.result;
-      // Display file content
-      importTrack(contents, fileInfos);
-    };
-  })(file);
-  reader.readAsText(file);
 }
 
 function importTrack(track, file) {
