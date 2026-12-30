@@ -4,7 +4,7 @@
  * messages in the core; migrated operations call core services, remaining
  * deep operations go through the transitional bridge.
  */
-export function createActionService({ context, traceStore, adapters, events, services, operations }) {
+export function createActionService({ context, traceStore, adapters, events, services }) {
   function requireCurrent(title, message) {
     const current = traceStore.current();
     if (!current) {
@@ -113,7 +113,7 @@ export function createActionService({ context, traceStore, adapters, events, ser
   }
 
   function openNewTraceDialog() {
-    operations.openNewTraceDialog();
+    services.newTrace.open();
     events.emit("action:executed", { action: "new-trace" });
     return true;
   }
@@ -185,7 +185,7 @@ export function createActionService({ context, traceStore, adapters, events, ser
     if (!current) {
       return false;
     }
-    operations.showTraceInfo(current);
+    services.traceInfo.showTraceInfo(current);
     events.emit("action:executed", { action: "info", layer: current });
     return true;
   }
@@ -205,7 +205,7 @@ export function createActionService({ context, traceStore, adapters, events, ser
       fid = le.source_fid || 0;
     }
     catch (err) {}
-    operations.openFileDetail(fid);
+    services.fileDetail.showFileDetail(fid);
     events.emit("action:executed", { action: "file-detail", layer: current, fid });
     return true;
   }

@@ -51,5 +51,12 @@ export function createTurfAdapter({ settings }) {
     return window.turf.simplify(feature, options);
   }
 
-  return { pluginLoaded, simplifyEnabled, simplifyOptions, simplify };
+  function length(feature, options) {
+    if (!pluginLoaded() || typeof window.turf.length !== "function") {
+      throw new Error("turf.js length indisponible");
+    }
+    return window.turf.length(feature, options);
+  }
+
+  return { pluginLoaded, simplifyEnabled, simplifyOptions, simplify, length };
 }

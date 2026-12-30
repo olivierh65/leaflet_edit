@@ -145,6 +145,32 @@ export function createGeomanAdapter({ lmap }) {
     }
   }
 
+  function enableDraw(shape) {
+    try {
+      if (!lmap || !lmap.pm || typeof lmap.pm.enableDraw !== "function") {
+        return false;
+      }
+      lmap.pm.enableDraw(shape);
+      return true;
+    }
+    catch (err) {
+      return false;
+    }
+  }
+
+  function disableDraw() {
+    try {
+      if (!lmap || !lmap.pm || typeof lmap.pm.disableDraw !== "function") {
+        return true;
+      }
+      lmap.pm.disableDraw();
+      return true;
+    }
+    catch (err) {
+      return false;
+    }
+  }
+
   function hideToolbar() {
     try {
       if (!lmap || !lmap.pm) {
@@ -175,5 +201,7 @@ export function createGeomanAdapter({ lmap }) {
     isBusy,
     enableEdit,
     disableEdit,
+    enableDraw,
+    disableDraw,
   };
 }

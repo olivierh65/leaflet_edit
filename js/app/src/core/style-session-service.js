@@ -137,12 +137,7 @@ export function createStyleSessionService({
   }
 
   function showStyleConfirmBar() {
-    adapters.confirmBar.show({
-      validateTitle: "Valider le style",
-      onValidate: () => finish(true),
-      cancelTitle: "Annuler le style",
-      onCancel: () => finish(false),
-    });
+    // Remplacement par le composant Vue StyleEditor.
   }
 
   function open(layer) {
@@ -158,10 +153,6 @@ export function createStyleSessionService({
         "Style interactif",
         "Terminez d'abord l'édition géométrique en cours."
       );
-      return false;
-    }
-    const ctl = ensureEditor();
-    if (!ctl) {
       return false;
     }
 
@@ -199,20 +190,13 @@ export function createStyleSessionService({
     }
     catch (errBase) {}
 
-    if (!adapters.styleEditor.enable(layer)) {
-      state.layer = null;
-      state.snapshot = null;
-      syncLegacy();
-      adapters.notifications.error(
-        "Style interactif",
-        "Ouverture impossible sur cette trace."
-      );
-      return false;
-    }
-    showStyleConfirmBar();
+    // Ouvrir l'éditeur de style Vue (remplace leaflet-styleeditor)
+    document.dispatchEvent(new CustomEvent("leaflet-edit-style-open", {
+      detail: { layer: layer }
+    }));
     adapters.notifications.info(
       "Style interactif",
-      "Modifiez le style dans le panneau, puis Validez (rond vert) ou Annulez (croix rouge) en bas de carte."
+      "Modifiez le style dans la fenêtre, puis Validez ou Annulez."
     );
     events.emit("trace:style-started", { layer: layer });
     return true;
@@ -270,7 +254,7 @@ export function createStyleSessionService({
       current.styleSnapshot = null;
     }
     catch (errState) {}
-    adapters.confirmBar.hide();
+    document.dispatchEvent(new CustomEvent("leaflet-edit-style-close"));
     events.emit("trace:style-finished", { layer: layer, commit: commit !== false });
     return true;
   }

@@ -14,19 +14,26 @@ export function createSaveService({ context, adapters, events }) {
     hideBusy();
     const content = '<div class="leaflet-edit-busy"><div class="leaflet-edit-spinner"></div><p>' +
       escapeHtml(message || "Veuillez patienter…") + "</p></div>";
-    const win = adapters.windows.open({
-      title: title || "Opération en cours",
-      content: content,
-      modal: true,
-      visible: false,
-      position: "top",
-      closeButton: false,
-    });
+
+    // Open via Vue modal container instead of L.control.window
+    document.dispatchEvent(new CustomEvent("leaflet-edit-modal-open", {
+      detail: {
+        id: "busy",
+        title: title || "Opération en cours",
+        content: content,
+        confirmTitle: null,
+        cancelTitle: "Annuler",
+        hasConfirm: false,
+        hasCancel: false,
+        onConfirm: null,
+        onCancel: hideBusy,
+      }
+    }));
+
+    // Keep an in-memory handle so existing callers can still read it
+    const win = { id: "busy", close: hideBusy };
     state.busyModal = win;
-    try {
-      context.editState().busyModal = win;
-    }
-    catch (err) {}
+    try { context.editState().busyModal = win; } catch (err) {}
     return win;
   }
 
@@ -34,11 +41,13 @@ export function createSaveService({ context, adapters, events }) {
     const win = state.busyModal;
     state.busyModal = null;
     if (win) {
-      adapters.windows.close(win);
+      document.dispatchEvent(new CustomEvent("leaflet-edit-modal-close"));
     }
     try {
       if (context.editState().busyModal && context.editState().busyModal !== win) {
-        adapters.windows.close(context.editState().busyModal);
+        const other = context.editState().busyModal;
+        context.editState().busyModal = null;
+        try { other.close(); } catch (err2) {}
       }
       context.editState().busyModal = null;
     }
@@ -122,6 +131,26 @@ export function createSaveService({ context, adapters, events }) {
     }
   }
 
-  return { saveTrace, showBusy, hideBusy };
+  async function updateTrace(tid, label, style) {
+    try {
+      if (!tid) {
+        return false;
+      }
+      const saveBase = adapters.http.endpoint("updateTrace", "/leaflet-edit/trace").split("?")[0];
+      const url = await adapters.http.ensureCsrfToken(saveBase + "/" + tid + "/update");
+      const fd = new FormData();
+      if (label !== null && label !== undefined) {
+        fd.append("label", label);
+      }
+      fd.append("style", JSON.stringify(style || {}));
+      const response = await adapters.http.postForm(url, fd);
+      return !!(response && response.success);
+    }
+    catch (err) {
+      return false;
+    }
+  }
+
+    return { saveTrace, showBusy, hideBusy, updateTrace };
 }
 

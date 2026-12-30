@@ -24,7 +24,9 @@ import { createSaveService } from "./save-service.js";
 import { createExportService } from "./export-service.js";
 import { createTraceEditService } from "./trace-edit-service.js";
 import { createStyleSessionService } from "./style-session-service.js";
-import { createLegacyOperations } from "./operations-bridge.js";
+import { createTraceInfoService } from "./trace-info-service.js";
+import { createFileDetailService } from "./file-detail-service.js";
+import { createNewTraceService } from "./new-trace-service.js";
 
 /**
  * Builds the per-map application: context, adapters, stores and services.
@@ -87,9 +89,10 @@ export function createLeafletEditApp({ mapid, map, settings }) {
     toolService,
     events,
   });
+  const saveService = createSaveService({ context, adapters, events });
   const services = {
     import: createImportService({ context, adapters, events }),
-    save: createSaveService({ context, adapters, events }),
+    save: saveService,
     export: createExportService({ traceStore, adapters, events }),
     styleSession,
     traceEdit: createTraceEditService({
@@ -100,15 +103,35 @@ export function createLeafletEditApp({ mapid, map, settings }) {
       styleSession,
       events,
     }),
+    traceInfo: createTraceInfoService({
+      context,
+      traceStore,
+      adapters,
+      toolService,
+      saveService,
+      events,
+    }),
+    fileDetail: createFileDetailService({
+      context,
+      traceStore,
+      adapters,
+      toolService,
+      saveService,
+      events,
+    }),
+    newTrace: createNewTraceService({
+      context,
+      adapters,
+      notifications,
+      events,
+    }),
   };
-  const operations = createLegacyOperations();
   const actions = createActionService({
     context,
     traceStore,
     adapters,
     events,
     services,
-    operations,
   });
 
   // Forward map interactions to the UI without exposing Leaflet to it.
@@ -125,7 +148,6 @@ export function createLeafletEditApp({ mapid, map, settings }) {
     toolService,
     services,
     actions,
-    operations,
     leaflet,
     geoman,
     notifications,

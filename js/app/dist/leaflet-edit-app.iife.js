@@ -170,6 +170,26 @@ var LeafletEditApp = (function(exports) {
     function fitBounds(bounds, options) {
       return lmap.fitBounds(bounds, options);
     }
+    function latLngBounds(value) {
+      const L2 = requireLeaflet();
+      return L2.latLngBounds(value);
+    }
+    function addLayer(layer) {
+      if (!layer) {
+        return;
+      }
+      try {
+        lmap.addLayer(layer);
+      } catch (err) {
+      }
+    }
+    function getPanelLayers() {
+      try {
+        return lmap.leafletEdit && lmap.leafletEdit.LAYGROUP_CONTROL;
+      } catch (err) {
+        return null;
+      }
+    }
     function createGeoJsonLayer(geojson, options) {
       const L2 = requireLeaflet();
       return L2.geoJSON(geojson, options || {});
@@ -184,6 +204,15 @@ var LeafletEditApp = (function(exports) {
       }
       try {
         layer.remove();
+      } catch (err) {
+      }
+    }
+    function addLayer(layer) {
+      if (!layer) {
+        return;
+      }
+      try {
+        lmap.addLayer(layer);
       } catch (err) {
       }
     }
@@ -284,9 +313,12 @@ var LeafletEditApp = (function(exports) {
       getMaxZoom,
       hasLayer,
       fitBounds,
+      latLngBounds,
+      addLayer,
+      removeLayer,
+      getPanelLayers,
       createGeoJsonLayer,
       createCircleMarker,
-      removeLayer,
       addControl,
       removeControl,
       ensureControlCorner,
@@ -413,6 +445,28 @@ var LeafletEditApp = (function(exports) {
         return false;
       }
     }
+    function enableDraw(shape) {
+      try {
+        if (!lmap || !lmap.pm || typeof lmap.pm.enableDraw !== "function") {
+          return false;
+        }
+        lmap.pm.enableDraw(shape);
+        return true;
+      } catch (err) {
+        return false;
+      }
+    }
+    function disableDraw() {
+      try {
+        if (!lmap || !lmap.pm || typeof lmap.pm.disableDraw !== "function") {
+          return true;
+        }
+        lmap.pm.disableDraw();
+        return true;
+      } catch (err) {
+        return false;
+      }
+    }
     function hideToolbar() {
       try {
         if (!lmap || !lmap.pm) {
@@ -439,10 +493,12 @@ var LeafletEditApp = (function(exports) {
       hideToolbar,
       isBusy,
       enableEdit,
-      disableEdit
+      disableEdit,
+      enableDraw,
+      disableDraw
     };
   }
-  function getTraceBaseStyle(layer) {
+  function getTraceBaseStyle$1(layer) {
     try {
       if (layer && layer.orig_style && (layer.orig_style.color !== void 0 || layer.orig_style.weight !== void 0)) {
         return {
@@ -534,14 +590,14 @@ var LeafletEditApp = (function(exports) {
     }
     let m = /^#([0-9a-f]{3}|[0-9a-f]{6})([0-9a-f]{2})?$/.exec(s);
     if (m) {
-      let h = m[1];
-      if (h.length === 3) {
-        h = h.charAt(0) + h.charAt(0) + h.charAt(1) + h.charAt(1) + h.charAt(2) + h.charAt(2);
+      let h2 = m[1];
+      if (h2.length === 3) {
+        h2 = h2.charAt(0) + h2.charAt(0) + h2.charAt(1) + h2.charAt(1) + h2.charAt(2) + h2.charAt(2);
       }
       return {
-        r: parseInt(h.substr(0, 2), 16),
-        g: parseInt(h.substr(2, 2), 16),
-        b: parseInt(h.substr(4, 2), 16)
+        r: parseInt(h2.substr(0, 2), 16),
+        g: parseInt(h2.substr(2, 2), 16),
+        b: parseInt(h2.substr(4, 2), 16)
       };
     }
     m = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})/.exec(s);
@@ -641,7 +697,7 @@ var LeafletEditApp = (function(exports) {
         const arrowOpts = defaults();
         if (arrowOpts.contrast) {
           try {
-            const baseSt = getTraceBaseStyle(layer);
+            const baseSt = getTraceBaseStyle$1(layer);
             const baseColor = baseSt && baseSt.color || layer.options && layer.options.color || "#3388ff";
             const contrast = contrastColor(baseColor);
             arrowOpts.color = contrast;
@@ -992,7 +1048,13 @@ var LeafletEditApp = (function(exports) {
       }
       return window.turf.simplify(feature, options);
     }
-    return { pluginLoaded, simplifyEnabled, simplifyOptions, simplify };
+    function length(feature, options) {
+      if (!pluginLoaded() || typeof window.turf.length !== "function") {
+        throw new Error("turf.js length indisponible");
+      }
+      return window.turf.length(feature, options);
+    }
+    return { pluginLoaded, simplifyEnabled, simplifyOptions, simplify, length };
   }
   function createTraceRegistrationAdapter({ context }) {
     function prepare(layer) {
@@ -1282,7 +1344,7 @@ var LeafletEditApp = (function(exports) {
       locateMe
     };
   }
-  function createActionService({ context, traceStore, adapters, events, services, operations }) {
+  function createActionService({ context, traceStore, adapters, events, services }) {
     function requireCurrent(title, message) {
       const current = traceStore.current();
       if (!current) {
@@ -1381,7 +1443,7 @@ var LeafletEditApp = (function(exports) {
       return true;
     }
     function openNewTraceDialog() {
-      operations.openNewTraceDialog();
+      services.newTrace.open();
       events.emit("action:executed", { action: "new-trace" });
       return true;
     }
@@ -1446,7 +1508,7 @@ var LeafletEditApp = (function(exports) {
       if (!current) {
         return false;
       }
-      operations.showTraceInfo(current);
+      services.traceInfo.showTraceInfo(current);
       events.emit("action:executed", { action: "info", layer: current });
       return true;
     }
@@ -1464,7 +1526,7 @@ var LeafletEditApp = (function(exports) {
         fid = le.source_fid || 0;
       } catch (err) {
       }
-      operations.openFileDetail(fid);
+      services.fileDetail.showFileDetail(fid);
       events.emit("action:executed", { action: "file-detail", layer: current, fid });
       return true;
     }
@@ -1707,7 +1769,7 @@ var LeafletEditApp = (function(exports) {
       refreshTraceStyle(layer);
     }
   }
-  function setSelected(layer) {
+  function setSelected$1(layer) {
     if (layer) {
       layer.leafletEditSel = true;
       refreshTraceStyle(layer);
@@ -1741,7 +1803,7 @@ var LeafletEditApp = (function(exports) {
       return;
     }
     deselectAll(traceStore, layer);
-    setSelected(layer);
+    setSelected$1(layer);
     refreshTraceStyle(layer);
     if (duree > 0) {
       setTimeout(() => {
@@ -1801,14 +1863,20 @@ var LeafletEditApp = (function(exports) {
     function showBusy(title, message) {
       hideBusy();
       const content = '<div class="leaflet-edit-busy"><div class="leaflet-edit-spinner"></div><p>' + escapeHtml(message || "Veuillez patienter…") + "</p></div>";
-      const win = adapters.windows.open({
-        title: title || "Opération en cours",
-        content,
-        modal: true,
-        visible: false,
-        position: "top",
-        closeButton: false
-      });
+      document.dispatchEvent(new CustomEvent("leaflet-edit-modal-open", {
+        detail: {
+          id: "busy",
+          title: title || "Opération en cours",
+          content,
+          confirmTitle: null,
+          cancelTitle: "Annuler",
+          hasConfirm: false,
+          hasCancel: false,
+          onConfirm: null,
+          onCancel: hideBusy
+        }
+      }));
+      const win = { id: "busy", close: hideBusy };
       state.busyModal = win;
       try {
         context.editState().busyModal = win;
@@ -1820,11 +1888,16 @@ var LeafletEditApp = (function(exports) {
       const win = state.busyModal;
       state.busyModal = null;
       if (win) {
-        adapters.windows.close(win);
+        document.dispatchEvent(new CustomEvent("leaflet-edit-modal-close"));
       }
       try {
         if (context.editState().busyModal && context.editState().busyModal !== win) {
-          adapters.windows.close(context.editState().busyModal);
+          const other = context.editState().busyModal;
+          context.editState().busyModal = null;
+          try {
+            other.close();
+          } catch (err2) {
+          }
         }
         context.editState().busyModal = null;
       } catch (err) {
@@ -1853,7 +1926,7 @@ var LeafletEditApp = (function(exports) {
       const fd = new FormData();
       fd.append("geojson", JSON.stringify(saveGeojson));
       try {
-        const baseStyle = getTraceBaseStyle(layer);
+        const baseStyle = getTraceBaseStyle$1(layer);
         fd.append("style", JSON.stringify({
           color: baseStyle.color,
           weight: baseStyle.weight,
@@ -1900,7 +1973,25 @@ var LeafletEditApp = (function(exports) {
         return false;
       }
     }
-    return { saveTrace, showBusy, hideBusy };
+    async function updateTrace(tid, label, style) {
+      try {
+        if (!tid) {
+          return false;
+        }
+        const saveBase = adapters.http.endpoint("updateTrace", "/leaflet-edit/trace").split("?")[0];
+        const url = await adapters.http.ensureCsrfToken(saveBase + "/" + tid + "/update");
+        const fd = new FormData();
+        if (label !== null && label !== void 0) {
+          fd.append("label", label);
+        }
+        fd.append("style", JSON.stringify(style || {}));
+        const response = await adapters.http.postForm(url, fd);
+        return !!(response && response.success);
+      } catch (err) {
+        return false;
+      }
+    }
+    return { saveTrace, showBusy, hideBusy, updateTrace };
   }
   function createExportService({ traceStore, adapters, events }) {
     function layerLe(layer) {
@@ -2313,12 +2404,6 @@ var LeafletEditApp = (function(exports) {
       return adapters.styleEditor.isEnabled();
     }
     function showStyleConfirmBar() {
-      adapters.confirmBar.show({
-        validateTitle: "Valider le style",
-        onValidate: () => finish(true),
-        cancelTitle: "Annuler le style",
-        onCancel: () => finish(false)
-      });
     }
     function open(layer) {
       if (!layer) {
@@ -2333,10 +2418,6 @@ var LeafletEditApp = (function(exports) {
           "Style interactif",
           "Terminez d'abord l'édition géométrique en cours."
         );
-        return false;
-      }
-      const ctl = ensureEditor();
-      if (!ctl) {
         return false;
       }
       let snapshot = null;
@@ -2355,7 +2436,7 @@ var LeafletEditApp = (function(exports) {
       state.snapshot = snapshot;
       syncLegacy();
       try {
-        const baseStyle = getTraceBaseStyle(layer);
+        const baseStyle = getTraceBaseStyle$1(layer);
         if (baseStyle && typeof baseStyle === "object") {
           const cleanStyle = {};
           Object.keys(baseStyle).forEach((key) => {
@@ -2370,20 +2451,12 @@ var LeafletEditApp = (function(exports) {
         }
       } catch (errBase) {
       }
-      if (!adapters.styleEditor.enable(layer)) {
-        state.layer = null;
-        state.snapshot = null;
-        syncLegacy();
-        adapters.notifications.error(
-          "Style interactif",
-          "Ouverture impossible sur cette trace."
-        );
-        return false;
-      }
-      showStyleConfirmBar();
+      document.dispatchEvent(new CustomEvent("leaflet-edit-style-open", {
+        detail: { layer }
+      }));
       adapters.notifications.info(
         "Style interactif",
-        "Modifiez le style dans le panneau, puis Validez (rond vert) ou Annulez (croix rouge) en bas de carte."
+        "Modifiez le style dans la fenêtre, puis Validez ou Annulez."
       );
       events.emit("trace:style-started", { layer });
       return true;
@@ -2436,7 +2509,7 @@ var LeafletEditApp = (function(exports) {
         current.styleSnapshot = null;
       } catch (errState) {
       }
-      adapters.confirmBar.hide();
+      document.dispatchEvent(new CustomEvent("leaflet-edit-style-close"));
       events.emit("trace:style-finished", { layer, commit: commit !== false });
       return true;
     }
@@ -2448,19 +2521,429 @@ var LeafletEditApp = (function(exports) {
       showStyleConfirmBar
     };
   }
-  function createLegacyOperations() {
-    function callGlobal(name, ...args) {
-      const fn = typeof window !== "undefined" && typeof window[name] === "function" ? window[name] : null;
-      if (!fn) {
-        throw new Error("[leaflet_edit][operations] Opération legacy introuvable: " + name);
-      }
-      return fn(...args);
+  function infoRow(label, value) {
+    return "<tr><th>" + escapeHtml(label) + "</th><td>" + escapeHtml(String(value)) + "</td></tr>";
+  }
+  function dashOption(value, current, label) {
+    var sel = String(value) === String(current || "") ? " selected" : "";
+    return '<option value="' + escapeHtml(value) + '"' + sel + ">" + escapeHtml(label) + "</option>";
+  }
+  function toHexColor(c) {
+    if (/^#[0-9a-f]{6}$/i.test(c)) {
+      return c;
     }
-    return {
-      openNewTraceDialog: () => callGlobal("openNewTraceDialog"),
-      showTraceInfo: (layer) => callGlobal("showTraceInfo", { relatedTarget: layer, latlng: null }),
-      openFileDetail: (fid) => callGlobal("openFileDetail", fid)
-    };
+    if (/^#[0-9a-f]{3}$/i.test(c)) {
+      return "#" + c[1] + c[1] + c[2] + c[2] + c[3] + c[3];
+    }
+    var m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/i.exec(c || "");
+    if (m) {
+      var h2 = function(n) {
+        var x = parseInt(n, 10).toString(16);
+        return x.length === 1 ? "0" + x : x;
+      };
+      return "#" + h2(m[1]) + h2(m[2]) + h2(m[3]);
+    }
+    return "#3388ff";
+  }
+  function attrsTableHtml(attrs) {
+    var keys = Object.keys(attrs || {});
+    if (!keys.length) {
+      return '<div class="leaflet-edit-file-attrs"><i>Aucun attribut.</i></div>';
+    }
+    var html = '<table class="leaflet-edit-file-attrs-table"><tbody>';
+    keys.forEach(function(k) {
+      var v = attrs[k];
+      if (v !== null && typeof v === "object") {
+        try {
+          v = JSON.stringify(v);
+        } catch (err) {
+          v = String(v);
+        }
+      }
+      html += "<tr><th>" + escapeHtml(k) + "</th><td>" + escapeHtml(String(v)) + "</td></tr>";
+    });
+    html += "</tbody></table>";
+    return '<div class="leaflet-edit-file-attrs">' + html + "</div>";
+  }
+  function createTraceInfoService({ context, traceStore, adapters, toolService, saveService, events }) {
+    function showTraceInfo(layer) {
+      if (!layer) {
+        adapters.notifications.warning("Infos", "Touchez d'abord une trace sur la carte.");
+        return false;
+      }
+      const info = buildTraceInfo(layer);
+      const st = getTraceBaseStyle(layer);
+      const curColor = st.color || "#3388ff";
+      const curWeight = st.weight != null ? st.weight : 3;
+      const curDash = st.dashArray || "";
+      const curAttrs = {};
+      try {
+        const curProps = layer.feature && layer.feature.properties || {};
+        Object.keys(curProps).forEach((k) => {
+          if (k.charAt(0) !== "_") {
+            curAttrs[k] = curProps[k];
+          }
+        });
+      } catch (err) {
+      }
+      const contentHtml = '<div class="leaflet-edit-info"><table class="leaflet-edit-info-table">' + infoRow("ID", info.id) + infoRow("Type", info.type) + infoRow("Points", info.nbPoints) + infoRow("Longueur", info.length) + infoRow("État", info.state) + infoRow("Fichier", info.filename) + '</table><div class="leaflet-edit-info-group"><label><b>Attributs</b></label>' + attrsTableHtml(curAttrs) + '</div><div class="leaflet-edit-info-group"><label><b>Couleur</b></label><input type="color" class="leaflet-edit-style-color" value="' + escapeHtml(toHexColor(curColor)) + '"></div><div class="leaflet-edit-info-group"><label><b>Largeur (px)</b></label><input type="number" class="leaflet-edit-style-weight" min="1" max="20" step="1" value="' + escapeHtml(String(curWeight)) + '"></div><div class="leaflet-edit-info-group"><label><b>Pointillés</b></label><select class="leaflet-edit-style-dash">' + dashOption("", curDash, "Continu") + dashOption("10 10", curDash, "Pointillés larges") + dashOption("4 6", curDash, "Pointillés") + dashOption("1 6", curDash, "Pointillés fins") + dashOption("15,10,1,10", curDash, "Mixte") + "</select></div></div>";
+      function applyStyle() {
+        const colorEl = document.querySelector(".leaflet-edit-style-color");
+        const weightEl = document.querySelector(".leaflet-edit-style-weight");
+        const dashEl = document.querySelector(".leaflet-edit-style-dash");
+        if (!colorEl || !weightEl || !dashEl) return;
+        const newStyle = {
+          color: colorEl.value,
+          weight: parseInt(weightEl.value, 10) || 3,
+          dashArray: dashEl.value || null
+        };
+        try {
+          layer.setStyle(newStyle);
+          layer.defaultOptions = layer.defaultOptions || {};
+          layer.defaultOptions.style = Object.assign({}, layer.defaultOptions.style || {}, newStyle);
+          layer.orig_style = void 0;
+          try {
+            delete layer.orig_style;
+          } catch {
+          }
+        } catch (err) {
+        }
+        saveService.updateTrace(info.id, null, layer.defaultOptions.style);
+      }
+      document.dispatchEvent(new CustomEvent("leaflet-edit-modal-open", {
+        detail: {
+          id: "trace-info",
+          title: "Trace : " + info.title,
+          content: contentHtml,
+          confirmTitle: "Appliquer",
+          cancelTitle: "Fermer",
+          onConfirm: applyStyle,
+          onCancel: () => {
+          }
+        }
+      }));
+      events.emit("trace:info-opened", { layer });
+      return true;
+    }
+    function buildTraceInfo(layer) {
+      let title = "Trace";
+      let filename = "";
+      let tid = null;
+      try {
+        const le = layer.defaultOptions && layer.defaultOptions.leafletEdit;
+        if (le) {
+          if (le.description) {
+            title = le.description;
+          } else if (le.filename) {
+            title = le.filename;
+          }
+          filename = le.filename || "";
+          tid = le.tid || null;
+        }
+      } catch (err) {
+      }
+      let geojson = null;
+      try {
+        geojson = layer.toGeoJSON();
+      } catch (err) {
+      }
+      const geomType = geojson && geojson.geometry && geojson.geometry.type || "?";
+      const coords = geojson && geojson.geometry && geojson.geometry.coordinates || [];
+      const nbPoints = countCoords(coords);
+      const length = computeTraceLength(layer, coords, geomType);
+      let state = "Origine";
+      try {
+        if (isEditing2(layer)) {
+          state = "En édition";
+        } else if (layer.leafletEditSel) {
+          state = "Sélectionnée";
+        }
+        if (layer.leafletEditUpd) {
+          state += state === "Origine" ? "Modifiée" : " + modifiée";
+        }
+      } catch (err) {
+      }
+      return {
+        id: tid != null ? tid : "—",
+        title,
+        type: geomType,
+        nbPoints,
+        length,
+        state,
+        filename: filename || "—"
+      };
+    }
+    function countCoords(coords) {
+      if (!coords || !coords.length) {
+        return 0;
+      }
+      if (typeof coords[0] === "number") {
+        return 1;
+      }
+      let n = 0;
+      coords.forEach((c) => {
+        n += countCoords(c);
+      });
+      return n;
+    }
+    function computeTraceLength(layer, coords, geomType) {
+      let lines = [];
+      if (geomType === "LineString") {
+        lines = [coords];
+      } else if (geomType === "MultiLineString") {
+        lines = coords;
+      } else {
+        return "—";
+      }
+      let totalKm = 0;
+      try {
+        if (adapters.turf && typeof adapters.turf.length === "function") {
+          lines.forEach((line) => {
+            const geojson = { type: "LineString", coordinates: line };
+            totalKm += adapters.turf.length(geojson, { units: "kilometers" });
+          });
+        }
+      } catch (err) {
+      }
+      if (totalKm > 0) {
+        return totalKm < 1 ? (totalKm * 1e3).toFixed(0) + " m" : totalKm.toFixed(2) + " km";
+      }
+      return "—";
+    }
+    function isEditing2(layer) {
+      try {
+        const le = context.editState();
+        return !!(le && le.styleLayer === layer);
+      } catch (err) {
+        return false;
+      }
+    }
+    return { showTraceInfo };
+  }
+  function createFileDetailService({ context, traceStore, adapters, toolService, saveService, events }) {
+    function showFileDetail(fid) {
+      fid = parseInt(fid, 10) || 0;
+      const registry = context.traces();
+      const fileEntry = context.files() && context.files()[fid] || null;
+      let tids = fileEntry && fileEntry.tids || [];
+      if (!tids.length) {
+        tids = Object.keys(registry).filter((tid) => {
+          try {
+            const le = registry[tid] && registry[tid].defaultOptions && registry[tid].defaultOptions.leafletEdit || {};
+            return (le.source_fid || 0) === fid;
+          } catch (err) {
+            return false;
+          }
+        });
+      }
+      let rowsHtml = "";
+      tids.forEach((tid) => {
+        const layer = registry[tid];
+        if (!layer) {
+          return;
+        }
+        const le = layer.defaultOptions && layer.defaultOptions.leafletEdit || {};
+        const st = getTraceBaseStyle$1(layer);
+        const label = le.description || "Trace " + tid;
+        const color = st.color && toHexColor(st.color) || "#3388ff";
+        const weight = st.weight != null ? st.weight : 3;
+        const dash = st.dashArray || "";
+        const attrs = {};
+        try {
+          const props = layer.feature && layer.feature.properties || {};
+          Object.keys(props).forEach((k) => {
+            if (k.charAt(0) !== "_") {
+              attrs[k] = props[k];
+            }
+          });
+        } catch (err) {
+        }
+        rowsHtml += '<div class="leaflet-edit-file-row" data-tid="' + escapeHtml(String(tid)) + '"><div class="leaflet-edit-file-row-head"><input type="text" class="leaflet-edit-file-label" value="' + escapeHtml(label) + '" maxlength="255"><button type="button" class="leaflet-edit-file-zoom" title="Zoomer sur la trace">⌖</button><button type="button" class="leaflet-edit-file-toggle" title="Afficher / masquer">👁</button></div><div class="leaflet-edit-file-row-style"><input type="color" class="leaflet-edit-file-color" value="' + escapeHtml(color) + '" title="Couleur"><input type="number" class="leaflet-edit-file-weight" min="1" max="20" step="1" value="' + escapeHtml(String(weight)) + '" title="Largeur (px)"><select class="leaflet-edit-file-dash" title="Pointillés">' + dashOption("", dash, "Continu") + dashOption("10 10", dash, "Pointillés larges") + dashOption("4 6", dash, "Pointillés") + dashOption("1 6", dash, "Pointillés fins") + dashOption("15,10,1,10", dash, "Mixte") + "</select></div>" + attrsTableHtml(attrs) + "</div>";
+      });
+      if (!rowsHtml) {
+        rowsHtml = "<p><i>Aucune trace chargée pour ce fichier.</i></p>";
+      }
+      const filename = fileEntry && fileEntry.filename || "Fichier " + fid;
+      const contentHtml = '<div class="leaflet-edit-file-detail"><p><b>' + escapeHtml(String(tids.length)) + "</b> trace(s) — " + escapeHtml(filename) + "</p>" + rowsHtml + "</div>";
+      function applyFileDetailFromDom() {
+        const rows = document.querySelectorAll(".leaflet-edit-file-row");
+        if (!rows.length) {
+          return;
+        }
+        let pending = rows.length;
+        let errors = 0;
+        rows.forEach((row) => {
+          const tid = row.getAttribute("data-tid");
+          const layer = context.traces()[tid] || null;
+          if (!layer) {
+            if (--pending === 0) {
+              finishFileDetail(errors);
+            }
+            return;
+          }
+          const labelEl = row.querySelector(".leaflet-edit-file-label");
+          const colorEl = row.querySelector(".leaflet-edit-file-color");
+          const weightEl = row.querySelector(".leaflet-edit-file-weight");
+          const dashEl = row.querySelector(".leaflet-edit-file-dash");
+          const newLabel = labelEl ? labelEl.value : null;
+          const newStyle = {};
+          if (colorEl && colorEl.value) {
+            newStyle.color = colorEl.value;
+          }
+          if (weightEl && weightEl.value !== "") {
+            const w = parseInt(weightEl.value, 10);
+            if (!isNaN(w) && w >= 1 && w <= 20) {
+              newStyle.weight = w;
+            }
+          }
+          if (dashEl) {
+            newStyle.dashArray = dashEl.value || null;
+          }
+          try {
+            layer.setStyle(newStyle);
+            try {
+              toolService.refreshArrows(layer);
+            } catch (err2) {
+            }
+            layer.defaultOptions = layer.defaultOptions || {};
+            layer.defaultOptions.style = Object.assign({}, layer.defaultOptions.style || {}, newStyle);
+            layer.orig_style = void 0;
+            try {
+              delete layer.orig_style;
+            } catch (err3) {
+            }
+            if (newLabel && newLabel !== ((layer.defaultOptions.leafletEdit || {}).description || "")) {
+              layer.defaultOptions.leafletEdit.description = newLabel;
+              try {
+                layer.unbindTooltip();
+              } catch (err4) {
+              }
+              try {
+                layer.bindTooltip(newLabel, { sticky: true });
+              } catch (err5) {
+              }
+            }
+            refreshTraceStyle(layer);
+          } catch (err) {
+          }
+          const tidValue = parseInt(tid, 10);
+          saveService.updateTrace(tidValue, newLabel, layer.defaultOptions.style).then((ok) => {
+            if (!ok) {
+              errors++;
+            }
+            if (--pending === 0) {
+              finishFileDetail(errors);
+            }
+          });
+        });
+      }
+      document.dispatchEvent(new CustomEvent("leaflet-edit-modal-open", {
+        detail: {
+          id: "file-detail-" + fid,
+          title: "Fichier : " + filename,
+          content: contentHtml,
+          confirmTitle: "Appliquer",
+          cancelTitle: "Fermer",
+          onConfirm: applyFileDetailFromDom,
+          onCancel: () => {
+          }
+        }
+      }));
+      events.emit("trace:file-detail-opened", { fid });
+      return true;
+    }
+    function finishFileDetail(errors) {
+      if (errors > 0) {
+        adapters.notifications.error("Fichier", errors + " trace(s) non sauvegardée(s).");
+      } else {
+        adapters.notifications.success("Fichier", "Noms + styles appliqués et sauvegardées.");
+      }
+    }
+    return { showFileDetail };
+  }
+  const LE_NEWTRACE_DRAW_DELAY = 250;
+  function createNewTraceService({ context, adapters, notifications, events }) {
+    function open() {
+      if (!adapters.windows.available()) {
+        return false;
+      }
+      if (!context.lmap || !context.lmap.pm || typeof context.lmap.pm.enableDraw !== "function") {
+        notifications.warning("Nouvelle trace", "Dessin Geoman indisponible (outil désactivé dans la configuration).");
+        return false;
+      }
+      const files = context.files();
+      Object.keys(files || {}).sort((a, b) => {
+        const fa = (files[a] && files[a].filename || "").toLowerCase();
+        const fb = (files[b] && files[b].filename || "").toLowerCase();
+        return fa < fb ? -1 : fa > fb ? 1 : 0;
+      });
+      const contentHtml = '<div class="leaflet-edit-newtrace"><div class="leaflet-edit-newtrace-group"><label><b>Fichier de la trace</b></label><br><label><input type="radio" name="le-newtrace-mode" value="existing" checked> Fichier existant</label> <label><input type="radio" name="le-newtrace-mode" value="new"> Nouveau fichier</label></div><div class="leaflet-edit-newtrace-group le-newtrace-existing"><label><b>Choisir le fichier</b></label><select class="le-newtrace-file" style="width:100%"></select></div><div class="leaflet-edit-newtrace-group le-newtrace-new" style="display:none"><label><b>Nom du nouveau fichier (.geojson)</b></label><input type="text" class="le-newtrace-filename" style="width:100%" placeholder="ex. sortie-matinale.geojson"></div><div class="leaflet-edit-newtrace-group"><label><b>Nom de la trace</b></label><input type="text" class="le-newtrace-label" style="width:100%" value="Nouvelle trace"></div><div class="leaflet-edit-newtrace-group"><label><b>Forme à dessiner</b></label><select class="le-newtrace-shape" style="width:100%"><option value="Line">Polyligne</option><option value="Marker">Marqueur</option></select></div><div class="leaflet-edit-newtrace-group" style="font-size:0.9em;opacity:0.85">Astuce : pendant le dessin, re-cliquez sur le bouton de dessin actif pour Terminer, Retirer le dernier sommet ou Annuler.</div></div>';
+      const state = context.editState();
+      function applyNewTrace() {
+        const modeEl = document.querySelector('input[name="le-newtrace-mode"]:checked');
+        const fileSel = document.querySelector(".le-newtrace-file");
+        const nameEl = document.querySelector(".le-newtrace-filename");
+        const labelEl = document.querySelector(".le-newtrace-label");
+        const shapeEl = document.querySelector(".le-newtrace-shape");
+        const label = labelEl && labelEl.value.trim() !== "" ? labelEl.value.trim() : "Nouvelle trace";
+        const shape = shapeEl && shapeEl.value === "Marker" ? "Marker" : "Line";
+        const pending = {
+          mode: modeEl ? modeEl.value : "existing",
+          fid: fileSel ? parseInt(fileSel.value, 10) || 0 : 0,
+          filename: "",
+          label,
+          shape
+        };
+        if (pending.mode === "existing") {
+          pending.fid = fileSel ? parseInt(fileSel.value, 10) || 0 : 0;
+        } else {
+          pending.filename = nameEl ? nameEl.value.trim() : "";
+          if (pending.filename === "") {
+            notifications.warning("Nouvelle trace", "Indiquez le nom du nouveau fichier.");
+            return;
+          }
+        }
+        state.pendingNewTrace = pending;
+        try {
+          adapters.geoman.disableDraw();
+        } catch (err) {
+        }
+        try {
+          adapters.geoman.showToolbar();
+        } catch (err2) {
+        }
+        setTimeout(() => {
+          try {
+            adapters.geoman.enableDraw(pending.shape);
+          } catch (err3) {
+          }
+        }, LE_NEWTRACE_DRAW_DELAY);
+        notifications.info("Nouvelle trace", "Dessinez la trace sur la carte (double-clic pour terminer).");
+      }
+      document.dispatchEvent(new CustomEvent("leaflet-edit-modal-open", {
+        detail: {
+          id: "newtrace",
+          title: "Nouvelle trace",
+          content: contentHtml,
+          confirmTitle: "Dessiner",
+          cancelTitle: "Annuler",
+          onConfirm: applyNewTrace,
+          onCancel: () => {
+            try {
+              state.pendingNewTrace = null;
+            } catch (err) {
+            }
+            try {
+              adapters.geoman.hideToolbar();
+            } catch (err2) {
+            }
+          }
+        }
+      }));
+      events.emit("trace:new-trace-dialog-opened", { fid: 0 });
+      return true;
+    }
+    return { open };
   }
   function createLeafletEditApp({ mapid, map, settings }) {
     const events = createEventBus();
@@ -2517,9 +3000,10 @@ var LeafletEditApp = (function(exports) {
       toolService,
       events
     });
+    const saveService = createSaveService({ context, adapters, events });
     const services = {
       import: createImportService({ context, adapters, events }),
-      save: createSaveService({ context, adapters, events }),
+      save: saveService,
       export: createExportService({ traceStore, adapters, events }),
       styleSession,
       traceEdit: createTraceEditService({
@@ -2529,16 +3013,36 @@ var LeafletEditApp = (function(exports) {
         toolService,
         styleSession,
         events
+      }),
+      traceInfo: createTraceInfoService({
+        context,
+        traceStore,
+        adapters,
+        toolService,
+        saveService,
+        events
+      }),
+      fileDetail: createFileDetailService({
+        context,
+        traceStore,
+        adapters,
+        toolService,
+        saveService,
+        events
+      }),
+      newTrace: createNewTraceService({
+        context,
+        adapters,
+        notifications,
+        events
       })
     };
-    const operations = createLegacyOperations();
     const actions = createActionService({
       context,
       traceStore,
       adapters,
       events,
-      services,
-      operations
+      services
     });
     leaflet.onMapInteraction(() => events.emit("map:interaction"));
     return {
@@ -2552,7 +3056,6 @@ var LeafletEditApp = (function(exports) {
       toolService,
       services,
       actions,
-      operations,
       leaflet,
       geoman,
       notifications,
@@ -2654,6 +3157,10 @@ var LeafletEditApp = (function(exports) {
   };
   const looseToNumber = (val) => {
     const n = parseFloat(val);
+    return isNaN(n) ? val : n;
+  };
+  const toNumber = (val) => {
+    const n = isString(val) ? Number(val) : NaN;
     return isNaN(n) ? val : n;
   };
   let _globalThis;
@@ -2806,6 +3313,9 @@ var LeafletEditApp = (function(exports) {
       return looseCompareNested(a, b, seen, looseCompareObjects);
     }
     return String(a) === String(b);
+  }
+  function looseIndexOf(arr, val) {
+    return arr.findIndex((item) => looseEqual(item, val));
   }
   function toComparableString(value) {
     return Object.getPrototypeOf(value) === null && value[Symbol.toPrimitive] == null && typeof value.toString !== "function" && typeof value.valueOf !== "function" ? toTypeString(value) : String(value);
@@ -4853,6 +5363,40 @@ var LeafletEditApp = (function(exports) {
     renderFnWithContext._d = true;
     return renderFnWithContext;
   }
+  function withDirectives(vnode, directives) {
+    if (currentRenderingInstance === null) {
+      return vnode;
+    }
+    const instance = getComponentPublicInstance(currentRenderingInstance);
+    const bindings = vnode.dirs || (vnode.dirs = []);
+    for (let i = 0; i < directives.length; i++) {
+      const directive = directives[i];
+      let dir = directive[0];
+      const value = directive[1];
+      const arg = directive[2];
+      const modifiers = directive[3] === void 0 ? EMPTY_OBJ : directive[3];
+      if (dir) {
+        if (isFunction(dir)) {
+          dir = {
+            mounted: dir,
+            updated: dir
+          };
+        }
+        if (dir.deep) {
+          traverse(value);
+        }
+        bindings.push({
+          dir,
+          instance,
+          value,
+          oldValue: void 0,
+          arg,
+          modifiers
+        });
+      }
+    }
+    return vnode;
+  }
   function invokeDirectiveHook(vnode, prevVNode, instance, name) {
     let hookVNode = vnode;
     if (name === "beforeMount") {
@@ -5031,6 +5575,138 @@ var LeafletEditApp = (function(exports) {
   const TeleportEndKey = /* @__PURE__ */ Symbol("_vte");
   const isTeleport = (type) => type.__isTeleport;
   const leaveCbKey = /* @__PURE__ */ Symbol("_leaveCb");
+  const enterCbKey = /* @__PURE__ */ Symbol("_enterCb");
+  function useTransitionState() {
+    const state = {
+      isMounted: false,
+      isLeaving: false,
+      isUnmounting: false,
+      leavingVNodes: /* @__PURE__ */ new Map()
+    };
+    onMounted(() => {
+      state.isMounted = true;
+    });
+    onBeforeUnmount(() => {
+      state.isUnmounting = true;
+    });
+    return state;
+  }
+  const TransitionHookValidator = [Function, Array];
+  const BaseTransitionPropsValidators = {
+    mode: String,
+    appear: Boolean,
+    persisted: Boolean,
+    // enter
+    onBeforeEnter: TransitionHookValidator,
+    onEnter: TransitionHookValidator,
+    onAfterEnter: TransitionHookValidator,
+    onEnterCancelled: TransitionHookValidator,
+    // leave
+    onBeforeLeave: TransitionHookValidator,
+    onLeave: TransitionHookValidator,
+    onAfterLeave: TransitionHookValidator,
+    onLeaveCancelled: TransitionHookValidator,
+    // appear
+    onBeforeAppear: TransitionHookValidator,
+    onAppear: TransitionHookValidator,
+    onAfterAppear: TransitionHookValidator,
+    onAppearCancelled: TransitionHookValidator
+  };
+  const BaseTransitionImpl = {
+    name: `BaseTransition`,
+    props: BaseTransitionPropsValidators,
+    setup(props, { slots }) {
+      const instance = getCurrentInstance();
+      const state = useTransitionState();
+      return () => {
+        const children = slots.default && getTransitionRawChildren(slots.default(), true);
+        const child = children && children.length ? findNonCommentChild(children) : (
+          // Keep explicit default-slot conditionals on the same transition path
+          // as regular v-if branches, which render a comment placeholder.
+          instance.subTree ? createCommentVNode() : void 0
+        );
+        if (!child) {
+          return;
+        }
+        const rawProps = /* @__PURE__ */ toRaw(props);
+        const { mode } = rawProps;
+        if (state.isLeaving) {
+          return emptyPlaceholder(child);
+        }
+        const innerChild = getInnerChild$1(child);
+        if (!innerChild) {
+          return emptyPlaceholder(child);
+        }
+        const enterHooks = resolveTransitionHooks(
+          innerChild,
+          rawProps,
+          state,
+          instance
+        );
+        if (innerChild.type !== Comment) {
+          setTransitionHooks(innerChild, enterHooks);
+        }
+        let oldInnerChild = instance.subTree && getInnerChild$1(instance.subTree);
+        if (oldInnerChild && oldInnerChild.type !== Comment && !isSameVNodeType(oldInnerChild, innerChild) && getTransitionRoot(instance.subTree)) {
+          let leavingHooks = resolveTransitionHooks(
+            oldInnerChild,
+            rawProps,
+            state,
+            instance
+          );
+          setTransitionHooks(oldInnerChild, leavingHooks);
+          if (mode === "out-in" && innerChild.type !== Comment) {
+            state.isLeaving = true;
+            leavingHooks.afterLeave = () => {
+              state.isLeaving = false;
+              if (!(instance.job.flags & 8)) {
+                if (instance.effect.flags & 2) {
+                  const job = () => {
+                    if (!(instance.job.flags & 8)) {
+                      instance.update();
+                    }
+                  };
+                  job.i = instance;
+                  queueJob(job);
+                } else {
+                  instance.update();
+                }
+              }
+              delete leavingHooks.afterLeave;
+              oldInnerChild = void 0;
+            };
+            return emptyPlaceholder(child);
+          } else if (mode === "in-out" && innerChild.type !== Comment) {
+            leavingHooks.delayLeave = (el, earlyRemove, delayedLeave) => {
+              const leavingVNodesCache = getLeavingNodesForType(
+                state,
+                oldInnerChild
+              );
+              leavingVNodesCache[String(oldInnerChild.key)] = oldInnerChild;
+              el[leaveCbKey] = () => {
+                earlyRemove();
+                el[leaveCbKey] = void 0;
+                delete enterHooks.delayedLeave;
+                delete leavingHooks.delayLeave;
+                oldInnerChild = void 0;
+              };
+              enterHooks.delayedLeave = () => {
+                delayedLeave();
+                delete enterHooks.delayedLeave;
+                delete leavingHooks.delayLeave;
+                oldInnerChild = void 0;
+              };
+            };
+          } else {
+            oldInnerChild = void 0;
+          }
+        } else if (oldInnerChild) {
+          oldInnerChild = void 0;
+        }
+        return child;
+      };
+    }
+  };
   function findNonCommentChild(children) {
     let child = children[0];
     if (children.length > 1) {
@@ -5042,6 +5718,184 @@ var LeafletEditApp = (function(exports) {
       }
     }
     return child;
+  }
+  const BaseTransition = BaseTransitionImpl;
+  function getLeavingNodesForType(state, vnode) {
+    const { leavingVNodes } = state;
+    let leavingVNodesCache = leavingVNodes.get(vnode.type);
+    if (!leavingVNodesCache) {
+      leavingVNodesCache = /* @__PURE__ */ Object.create(null);
+      leavingVNodes.set(vnode.type, leavingVNodesCache);
+    }
+    return leavingVNodesCache;
+  }
+  function resolveTransitionHooks(vnode, props, state, instance) {
+    const {
+      appear,
+      mode,
+      persisted = false,
+      onBeforeEnter,
+      onEnter,
+      onAfterEnter,
+      onEnterCancelled,
+      onBeforeLeave,
+      onLeave,
+      onAfterLeave,
+      onLeaveCancelled,
+      onBeforeAppear,
+      onAppear,
+      onAfterAppear,
+      onAppearCancelled
+    } = props;
+    const key = String(vnode.key);
+    const leavingVNodesCache = getLeavingNodesForType(state, vnode);
+    const callHook2 = (hook, args) => {
+      hook && callWithAsyncErrorHandling(
+        hook,
+        instance,
+        9,
+        args
+      );
+    };
+    const callAsyncHook = (hook, args) => {
+      const done = args[1];
+      callHook2(hook, args);
+      if (isArray(hook)) {
+        if (hook.every((hook2) => hook2.length <= 1)) done();
+      } else if (hook.length <= 1) {
+        done();
+      }
+    };
+    const hooks = {
+      mode,
+      persisted,
+      beforeEnter(el) {
+        let hook = onBeforeEnter;
+        if (!state.isMounted) {
+          if (appear) {
+            hook = onBeforeAppear || onBeforeEnter;
+          } else {
+            return;
+          }
+        }
+        if (el[leaveCbKey]) {
+          el[leaveCbKey](
+            true
+            /* cancelled */
+          );
+        }
+        const leavingVNode = leavingVNodesCache[key];
+        if (leavingVNode && isSameVNodeType(vnode, leavingVNode)) {
+          let leavingCb = leavingVNode.el[leaveCbKey];
+          if (!leavingCb) {
+            const leavingRoot = getTransitionRoot(leavingVNode);
+            leavingCb = leavingRoot && leavingRoot.el[leaveCbKey];
+          }
+          if (leavingCb) {
+            leavingCb();
+          }
+        }
+        callHook2(hook, [el]);
+      },
+      enter(el) {
+        if (el[leaveCbKey]) {
+          if (hooks.delayedLeave) hooks.delayedLeave();
+          return;
+        }
+        let hook = onEnter;
+        let afterHook = onAfterEnter;
+        let cancelHook = onEnterCancelled;
+        if (!state.isMounted) {
+          if (appear) {
+            hook = onAppear || onEnter;
+            afterHook = onAfterAppear || onAfterEnter;
+            cancelHook = onAppearCancelled || onEnterCancelled;
+          } else {
+            return;
+          }
+        }
+        let called = false;
+        el[enterCbKey] = (cancelled) => {
+          if (called) return;
+          called = true;
+          if (cancelled) {
+            callHook2(cancelHook, [el]);
+          } else {
+            callHook2(afterHook, [el]);
+          }
+          if (hooks.delayedLeave) {
+            hooks.delayedLeave();
+          }
+          el[enterCbKey] = void 0;
+        };
+        const done = el[enterCbKey].bind(null, false);
+        if (hook) {
+          callAsyncHook(hook, [el, done]);
+        } else {
+          done();
+        }
+      },
+      leave(el, remove2) {
+        const key2 = String(vnode.key);
+        if (el[enterCbKey]) {
+          el[enterCbKey](
+            true
+            /* cancelled */
+          );
+        }
+        if (state.isUnmounting) {
+          return remove2();
+        }
+        callHook2(onBeforeLeave, [el]);
+        let called = false;
+        el[leaveCbKey] = (cancelled) => {
+          if (called) return;
+          called = true;
+          remove2();
+          if (cancelled) {
+            callHook2(onLeaveCancelled, [el]);
+          } else {
+            callHook2(onAfterLeave, [el]);
+          }
+          el[leaveCbKey] = void 0;
+          if (leavingVNodesCache[key2] === vnode) {
+            delete leavingVNodesCache[key2];
+          }
+        };
+        const done = el[leaveCbKey].bind(null, false);
+        leavingVNodesCache[key2] = vnode;
+        if (onLeave) {
+          callAsyncHook(onLeave, [el, done]);
+        } else {
+          done();
+        }
+      },
+      clone(vnode2) {
+        const cloned = resolveTransitionHooks(vnode2, props, state, instance);
+        cloned.afterLeave = () => {
+          if (hooks.afterLeave) hooks.afterLeave();
+        };
+        cloned.delayLeave = (el, earlyRemove, delayedLeave) => {
+          if (hooks.delayLeave) {
+            hooks.delayLeave(el, earlyRemove, delayedLeave);
+          } else {
+            delayedLeave();
+          }
+        };
+        cloned.delayedLeave = () => {
+          if (hooks.delayedLeave) hooks.delayedLeave();
+        };
+        return cloned;
+      }
+    };
+    return hooks;
+  }
+  function emptyPlaceholder(vnode) {
+    if (isKeepAlive(vnode)) {
+      vnode = cloneVNode(vnode);
+      vnode.children = null;
+      return vnode;
+    }
   }
   function getInnerChild$1(vnode) {
     if (!isKeepAlive(vnode)) {
@@ -5091,6 +5945,28 @@ var LeafletEditApp = (function(exports) {
         }
       }
     }
+  }
+  function getTransitionRawChildren(children, keepComment = false, parentKey) {
+    let ret = [];
+    let keyedFragmentCount = 0;
+    for (let i = 0; i < children.length; i++) {
+      let child = children[i];
+      const key = parentKey == null ? child.key : String(parentKey) + String(child.key != null ? child.key : i);
+      if (child.type === Fragment) {
+        if (child.patchFlag & 128) keyedFragmentCount++;
+        ret = ret.concat(
+          getTransitionRawChildren(child.children, keepComment, key)
+        );
+      } else if (keepComment || child.type !== Comment) {
+        ret.push(key != null ? cloneVNode(child, { key }) : child);
+      }
+    }
+    if (keyedFragmentCount > 1) {
+      for (let i = 0; i < ret.length; i++) {
+        ret[i].patchFlag = -2;
+      }
+    }
+    return ret;
   }
   function getTransitionRoot(vnode) {
     if (vnode.component) {
@@ -5504,7 +6380,7 @@ var LeafletEditApp = (function(exports) {
     const ctx = instance.ctx;
     shouldCacheAccess = false;
     if (options.beforeCreate) {
-      callHook(options.beforeCreate, instance, "bc");
+      callHook$1(options.beforeCreate, instance, "bc");
     }
     const {
       // state
@@ -5590,7 +6466,7 @@ var LeafletEditApp = (function(exports) {
       });
     }
     if (created) {
-      callHook(created, instance, "c");
+      callHook$1(created, instance, "c");
     }
     function registerLifecycleHook(register, hook) {
       if (isArray(hook)) {
@@ -5669,7 +6545,7 @@ var LeafletEditApp = (function(exports) {
       }
     }
   }
-  function callHook(hook, instance, type) {
+  function callHook$1(hook, instance, type) {
     callWithAsyncErrorHandling(
       isArray(hook) ? hook.map((h2) => h2.bind(instance.proxy)) : hook.bind(instance.proxy),
       instance,
@@ -8744,6 +9620,31 @@ var LeafletEditApp = (function(exports) {
     const c = /* @__PURE__ */ computed$1(getterOrOptions, debugOptions, isInSSRComponentSetup);
     return c;
   };
+  function h(type, propsOrChildren, children) {
+    try {
+      setBlockTracking(-1);
+      const l = arguments.length;
+      if (l === 2) {
+        if (isObject(propsOrChildren) && !isArray(propsOrChildren)) {
+          if (isVNode(propsOrChildren)) {
+            return createVNode(type, null, [propsOrChildren]);
+          }
+          return createVNode(type, propsOrChildren);
+        } else {
+          return createVNode(type, null, propsOrChildren);
+        }
+      } else {
+        if (l > 3) {
+          children = Array.prototype.slice.call(arguments, 2);
+        } else if (l === 3 && isVNode(children)) {
+          children = [children];
+        }
+        return createVNode(type, propsOrChildren, children);
+      }
+    } finally {
+      setBlockTracking(1);
+    }
+  }
   const version$1 = "3.5.48";
   let policy = void 0;
   const tt = typeof window !== "undefined" && window.trustedTypes;
@@ -8824,7 +9725,298 @@ var LeafletEditApp = (function(exports) {
       ];
     }
   };
+  const TRANSITION = "transition";
+  const ANIMATION = "animation";
   const vtcKey = /* @__PURE__ */ Symbol("_vtc");
+  const DOMTransitionPropsValidators = {
+    name: String,
+    type: String,
+    css: {
+      type: Boolean,
+      default: true
+    },
+    duration: [String, Number, Object],
+    enterFromClass: String,
+    enterActiveClass: String,
+    enterToClass: String,
+    appearFromClass: String,
+    appearActiveClass: String,
+    appearToClass: String,
+    leaveFromClass: String,
+    leaveActiveClass: String,
+    leaveToClass: String
+  };
+  const TransitionPropsValidators = /* @__PURE__ */ extend(
+    {},
+    BaseTransitionPropsValidators,
+    DOMTransitionPropsValidators
+  );
+  const decorate$1 = (t) => {
+    t.displayName = "Transition";
+    t.props = TransitionPropsValidators;
+    return t;
+  };
+  const Transition = /* @__PURE__ */ decorate$1(
+    (props, { slots }) => h(BaseTransition, resolveTransitionProps(props), slots)
+  );
+  const callHook = (hook, args = []) => {
+    if (isArray(hook)) {
+      hook.forEach((h2) => h2(...args));
+    } else if (hook) {
+      hook(...args);
+    }
+  };
+  const hasExplicitCallback = (hook) => {
+    return hook ? isArray(hook) ? hook.some((h2) => h2.length > 1) : hook.length > 1 : false;
+  };
+  function resolveTransitionProps(rawProps) {
+    const baseProps = {};
+    for (const key in rawProps) {
+      if (!(key in DOMTransitionPropsValidators)) {
+        baseProps[key] = rawProps[key];
+      }
+    }
+    if (rawProps.css === false) {
+      return baseProps;
+    }
+    const {
+      name = "v",
+      type,
+      duration,
+      enterFromClass = `${name}-enter-from`,
+      enterActiveClass = `${name}-enter-active`,
+      enterToClass = `${name}-enter-to`,
+      appearFromClass = enterFromClass,
+      appearActiveClass = enterActiveClass,
+      appearToClass = enterToClass,
+      leaveFromClass = `${name}-leave-from`,
+      leaveActiveClass = `${name}-leave-active`,
+      leaveToClass = `${name}-leave-to`
+    } = rawProps;
+    const durations = normalizeDuration(duration);
+    const enterDuration = durations && durations[0];
+    const leaveDuration = durations && durations[1];
+    const {
+      onBeforeEnter,
+      onEnter,
+      onEnterCancelled,
+      onLeave,
+      onLeaveCancelled,
+      onBeforeAppear = onBeforeEnter,
+      onAppear = onEnter,
+      onAppearCancelled = onEnterCancelled
+    } = baseProps;
+    const finishEnter = (el, isAppear, done, isCancelled) => {
+      el._enterResolve = void 0;
+      el._enterCancelled = isCancelled;
+      removeTransitionClass(el, isAppear ? appearToClass : enterToClass);
+      removeTransitionClass(el, isAppear ? appearActiveClass : enterActiveClass);
+      done && done();
+    };
+    const finishLeave = (el, done) => {
+      el._leaveResolve = void 0;
+      el._isLeaving = false;
+      removeTransitionClass(el, leaveFromClass);
+      removeTransitionClass(el, leaveToClass);
+      removeTransitionClass(el, leaveActiveClass);
+      done && done();
+    };
+    const makeEnterHook = (isAppear) => {
+      return (el, done) => {
+        const hook = isAppear ? onAppear : onEnter;
+        const resolve = () => {
+          if (el._enterResolve === resolve) {
+            finishEnter(el, isAppear, done);
+          }
+        };
+        el._enterResolve = resolve;
+        callHook(hook, [el, resolve]);
+        nextFrame(() => {
+          removeTransitionClass(el, isAppear ? appearFromClass : enterFromClass);
+          if (el._enterResolve !== resolve) {
+            return;
+          }
+          addTransitionClass(el, isAppear ? appearToClass : enterToClass);
+          if (!hasExplicitCallback(hook)) {
+            whenTransitionEnds(el, type, enterDuration, resolve);
+          }
+        });
+      };
+    };
+    return extend(baseProps, {
+      onBeforeEnter(el) {
+        callHook(onBeforeEnter, [el]);
+        addTransitionClass(el, enterFromClass);
+        addTransitionClass(el, enterActiveClass);
+      },
+      onBeforeAppear(el) {
+        callHook(onBeforeAppear, [el]);
+        addTransitionClass(el, appearFromClass);
+        addTransitionClass(el, appearActiveClass);
+      },
+      onEnter: makeEnterHook(false),
+      onAppear: makeEnterHook(true),
+      onLeave(el, done) {
+        el._isLeaving = true;
+        const resolve = () => {
+          if (el._leaveResolve === resolve) {
+            finishLeave(el, done);
+          }
+        };
+        el._leaveResolve = resolve;
+        addTransitionClass(el, leaveFromClass);
+        if (!el._enterCancelled) {
+          forceReflow(el);
+          addTransitionClass(el, leaveActiveClass);
+        } else {
+          addTransitionClass(el, leaveActiveClass);
+          forceReflow(el);
+        }
+        nextFrame(() => {
+          if (el._leaveResolve !== resolve) {
+            return;
+          }
+          removeTransitionClass(el, leaveFromClass);
+          addTransitionClass(el, leaveToClass);
+          if (!hasExplicitCallback(onLeave)) {
+            whenTransitionEnds(el, type, leaveDuration, resolve);
+          }
+        });
+        callHook(onLeave, [el, resolve]);
+      },
+      onEnterCancelled(el) {
+        finishEnter(el, false, void 0, true);
+        callHook(onEnterCancelled, [el]);
+      },
+      onAppearCancelled(el) {
+        finishEnter(el, true, void 0, true);
+        callHook(onAppearCancelled, [el]);
+      },
+      onLeaveCancelled(el) {
+        finishLeave(el);
+        callHook(onLeaveCancelled, [el]);
+      }
+    });
+  }
+  function normalizeDuration(duration) {
+    if (duration == null) {
+      return null;
+    } else if (isObject(duration)) {
+      return [NumberOf(duration.enter), NumberOf(duration.leave)];
+    } else {
+      const n = NumberOf(duration);
+      return [n, n];
+    }
+  }
+  function NumberOf(val) {
+    const res = toNumber(val);
+    return res;
+  }
+  function addTransitionClass(el, cls) {
+    cls.split(/\s+/).forEach((c) => c && el.classList.add(c));
+    (el[vtcKey] || (el[vtcKey] = /* @__PURE__ */ new Set())).add(cls);
+  }
+  function removeTransitionClass(el, cls) {
+    cls.split(/\s+/).forEach((c) => c && el.classList.remove(c));
+    const _vtc = el[vtcKey];
+    if (_vtc) {
+      _vtc.delete(cls);
+      if (!_vtc.size) {
+        el[vtcKey] = void 0;
+      }
+    }
+  }
+  function nextFrame(cb) {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(cb);
+    });
+  }
+  let endId = 0;
+  function whenTransitionEnds(el, expectedType, explicitTimeout, resolve) {
+    const id = el._endId = ++endId;
+    const resolveIfNotStale = () => {
+      if (id === el._endId) {
+        resolve();
+      }
+    };
+    if (explicitTimeout != null) {
+      return setTimeout(resolveIfNotStale, explicitTimeout);
+    }
+    const { type, timeout, propCount } = getTransitionInfo(el, expectedType);
+    if (!type) {
+      return resolve();
+    }
+    const endEvent = type + "end";
+    let ended = 0;
+    const end = () => {
+      el.removeEventListener(endEvent, onEnd);
+      resolveIfNotStale();
+    };
+    const onEnd = (e) => {
+      if (e.target === el && ++ended >= propCount) {
+        end();
+      }
+    };
+    setTimeout(() => {
+      if (ended < propCount) {
+        end();
+      }
+    }, timeout + 1);
+    el.addEventListener(endEvent, onEnd);
+  }
+  function getTransitionInfo(el, expectedType) {
+    const styles = window.getComputedStyle(el);
+    const getStyleProperties = (key) => (styles[key] || "").split(", ");
+    const transitionDelays = getStyleProperties(`${TRANSITION}Delay`);
+    const transitionDurations = getStyleProperties(`${TRANSITION}Duration`);
+    const transitionTimeout = getTimeout(transitionDelays, transitionDurations);
+    const animationDelays = getStyleProperties(`${ANIMATION}Delay`);
+    const animationDurations = getStyleProperties(`${ANIMATION}Duration`);
+    const animationTimeout = getTimeout(animationDelays, animationDurations);
+    let type = null;
+    let timeout = 0;
+    let propCount = 0;
+    if (expectedType === TRANSITION) {
+      if (transitionTimeout > 0) {
+        type = TRANSITION;
+        timeout = transitionTimeout;
+        propCount = transitionDurations.length;
+      }
+    } else if (expectedType === ANIMATION) {
+      if (animationTimeout > 0) {
+        type = ANIMATION;
+        timeout = animationTimeout;
+        propCount = animationDurations.length;
+      }
+    } else {
+      timeout = Math.max(transitionTimeout, animationTimeout);
+      type = timeout > 0 ? transitionTimeout > animationTimeout ? TRANSITION : ANIMATION : null;
+      propCount = type ? type === TRANSITION ? transitionDurations.length : animationDurations.length : 0;
+    }
+    const hasTransform = type === TRANSITION && /\b(?:transform|all)(?:,|$)/.test(
+      getStyleProperties(`${TRANSITION}Property`).toString()
+    );
+    return {
+      type,
+      timeout,
+      propCount,
+      hasTransform
+    };
+  }
+  function getTimeout(delays, durations) {
+    while (delays.length < durations.length) {
+      delays = delays.concat(delays);
+    }
+    return Math.max(...durations.map((d, i) => toMs(d) + toMs(delays[i])));
+  }
+  function toMs(s) {
+    if (s === "auto") return 0;
+    return Number(s.slice(0, -1).replace(",", ".")) * 1e3;
+  }
+  function forceReflow(el) {
+    const targetDocument = el ? el.ownerDocument : document;
+    return targetDocument.body.offsetHeight;
+  }
   function patchClass(el, value, isSVG) {
     const transitionClasses = el[vtcKey];
     if (transitionClasses) {
@@ -9181,6 +10373,172 @@ var LeafletEditApp = (function(exports) {
     const camelKey = camelize(key);
     return Array.isArray(props) ? props.some((prop) => camelize(prop) === camelKey) : Object.keys(props).some((prop) => camelize(prop) === camelKey);
   }
+  const getModelAssigner = (vnode) => {
+    const fn = vnode.props["onUpdate:modelValue"] || false;
+    return isArray(fn) ? (value) => invokeArrayFns(fn, value) : fn;
+  };
+  function onCompositionStart(e) {
+    e.target.composing = true;
+  }
+  function onCompositionEnd(e) {
+    const target = e.target;
+    if (target.composing) {
+      target.composing = false;
+      target.dispatchEvent(new Event("input"));
+    }
+  }
+  const assignKey = /* @__PURE__ */ Symbol("_assign");
+  const initialValueKey = /* @__PURE__ */ Symbol("_initialValue");
+  function castValue(value, trim, number) {
+    if (trim) value = value.trim();
+    if (number) value = looseToNumber(value);
+    return value;
+  }
+  const vModelText = {
+    created(el, { modifiers: { lazy, trim, number } }, vnode) {
+      if (el.parentNode) {
+        if (el.type === "text") {
+          el[initialValueKey] = el.defaultValue.replace(/[\r\n]/g, "");
+        } else if (el.type === "textarea") {
+          el[initialValueKey] = el.defaultValue.replace(/\r\n?/g, "\n");
+        }
+      }
+      el[assignKey] = getModelAssigner(vnode);
+      const castToNumber = number || vnode.props && vnode.props.type === "number";
+      addEventListener(el, lazy ? "change" : "input", (e) => {
+        if (e.target.composing) return;
+        el[assignKey](castValue(el.value, trim, castToNumber));
+      });
+      if (trim || castToNumber) {
+        addEventListener(el, "change", () => {
+          el.value = castValue(el.value, trim, castToNumber);
+        });
+      }
+      if (!lazy) {
+        addEventListener(el, "compositionstart", onCompositionStart);
+        addEventListener(el, "compositionend", onCompositionEnd);
+        addEventListener(el, "change", onCompositionEnd);
+      }
+    },
+    // set value on mounted so it's after min/max for type="range"
+    mounted(el, { value, modifiers: { trim, number } }) {
+      const newValue = value == null ? "" : value;
+      const initialValue = el[initialValueKey];
+      delete el[initialValueKey];
+      if (initialValue !== void 0 && (el.type === "text" || el.type === "textarea") && el.value !== initialValue) {
+        el[assignKey](castValue(el.value, trim, number));
+      } else {
+        el.value = newValue;
+      }
+    },
+    beforeUpdate(el, { value, oldValue, modifiers: { lazy, trim, number } }, vnode) {
+      el[assignKey] = getModelAssigner(vnode);
+      if (el.composing) return;
+      const elValue = (number || el.type === "number") && !/^0\d/.test(el.value) ? looseToNumber(el.value) : el.value;
+      const newValue = value == null ? "" : value;
+      if (elValue === newValue) {
+        return;
+      }
+      const rootNode = el.getRootNode();
+      if ((rootNode instanceof Document || rootNode instanceof ShadowRoot) && rootNode.activeElement === el && el.type !== "range") {
+        if (lazy && value === oldValue) {
+          return;
+        }
+        if (trim && el.value.trim() === newValue) {
+          return;
+        }
+      }
+      el.value = newValue;
+    }
+  };
+  const vModelSelect = {
+    // <select multiple> value need to be deep traversed
+    deep: true,
+    created(el, { value, modifiers: { number } }, vnode) {
+      el._modelValue = value;
+      addEventListener(el, "change", () => {
+        const selectedVal = Array.prototype.filter.call(el.options, (o) => o.selected).map(
+          (o) => number ? looseToNumber(getValue(o)) : getValue(o)
+        );
+        const multiple = el.multiple;
+        const assignedValue = multiple ? isSet(el._modelValue) ? new Set(selectedVal) : selectedVal : selectedVal[0];
+        const pending = el._pendingValue = [
+          multiple,
+          multiple ? isArray(assignedValue) ? selectedVal.slice() : selectedVal : assignedValue
+        ];
+        try {
+          el[assignKey](assignedValue);
+        } finally {
+          nextTick(() => {
+            if (el._pendingValue === pending) {
+              el._pendingValue = void 0;
+            }
+          });
+        }
+      });
+      el[assignKey] = getModelAssigner(vnode);
+    },
+    // set value in mounted & updated because <select> relies on its children
+    // <option>s.
+    mounted(el, { value, modifiers: { number } }) {
+      setSelected(el, value, number);
+    },
+    beforeUpdate(el, { value }, vnode) {
+      el._modelValue = value;
+      el[assignKey] = getModelAssigner(vnode);
+    },
+    updated(el, { value, modifiers: { number } }) {
+      const pending = el._pendingValue;
+      el._pendingValue = void 0;
+      if (!pending || pending[0] !== el.multiple || !isSameSelectValue(value, pending[1], pending[0])) {
+        setSelected(el, value, number);
+      }
+    }
+  };
+  function isSameSelectValue(value, assignedValue, multiple) {
+    if (!multiple) return looseEqual(value, assignedValue);
+    if (isArray(value)) return looseEqual(value, assignedValue);
+    if (isSet(value)) {
+      if (value.size !== assignedValue.length) return false;
+      for (const item of assignedValue) {
+        if (!value.has(item)) return false;
+      }
+      return true;
+    }
+    return false;
+  }
+  function setSelected(el, value, number = false) {
+    const isMultiple = el.multiple;
+    const isArrayValue = isArray(value);
+    if (isMultiple && !isArrayValue && !isSet(value)) {
+      return;
+    }
+    for (let i = 0, l = el.options.length; i < l; i++) {
+      const option = el.options[i];
+      const optionValue = getValue(option);
+      if (isMultiple) {
+        if (isArrayValue) {
+          const optionType = typeof optionValue;
+          if (optionType === "string" || optionType === "number") {
+            option.selected = value.some((v) => String(v) === String(optionValue));
+          } else {
+            option.selected = looseIndexOf(value, optionValue) > -1;
+          }
+        } else {
+          option.selected = value.has(optionValue) || number && typeof optionValue === "string" && value.has(looseToNumber(optionValue));
+        }
+      } else if (looseEqual(getValue(option), value)) {
+        if (el.selectedIndex !== i) el.selectedIndex = i;
+        return;
+      }
+    }
+    if (!isMultiple && el.selectedIndex !== -1) {
+      el.selectedIndex = -1;
+    }
+  }
+  function getValue(el) {
+    return "_value" in el ? el._value : el.value;
+  }
   const systemModifiers = ["ctrl", "shift", "alt", "meta"];
   const modifierGuards = {
     stop: (e) => e.stopPropagation(),
@@ -9249,16 +10607,16 @@ var LeafletEditApp = (function(exports) {
     }
     return container;
   }
-  const _hoisted_1 = ["aria-label"];
-  const _hoisted_2 = { class: "le-vue-business-bar__bar" };
-  const _hoisted_3 = ["title", "aria-label", "aria-expanded", "onClick"];
-  const _hoisted_4 = ["innerHTML"];
-  const _hoisted_5 = { class: "le-vue-business-bar__label" };
-  const _hoisted_6 = ["aria-label"];
-  const _hoisted_7 = ["role", "aria-checked", "title", "aria-label", "onClick"];
+  const _hoisted_1$3 = ["aria-label"];
+  const _hoisted_2$2 = { class: "le-vue-business-bar__bar" };
+  const _hoisted_3$2 = ["title", "aria-label", "aria-expanded", "onClick"];
+  const _hoisted_4$2 = ["innerHTML"];
+  const _hoisted_5$2 = { class: "le-vue-business-bar__label" };
+  const _hoisted_6$2 = ["aria-label"];
+  const _hoisted_7$1 = ["role", "aria-checked", "title", "aria-label", "onClick"];
   const _hoisted_8 = ["innerHTML"];
   const _hoisted_9 = { class: "le-vue-business-bar__item-label" };
-  const _sfc_main = {
+  const _sfc_main$3 = {
     __name: "BusinessBar",
     props: {
       groups: {
@@ -9374,7 +10732,7 @@ var LeafletEditApp = (function(exports) {
           "aria-label": __props.ariaLabel,
           "data-business-bar-engine": "vue"
         }, [
-          createBaseVNode("div", _hoisted_2, [
+          createBaseVNode("div", _hoisted_2$2, [
             (openBlock(true), createElementBlock(Fragment, null, renderList(__props.groups, (group, groupIndex) => {
               return openBlock(), createElementBlock("div", {
                 key: group.id,
@@ -9393,8 +10751,8 @@ var LeafletEditApp = (function(exports) {
                     class: "le-vue-business-bar__icon",
                     "aria-hidden": "true",
                     innerHTML: group.icon
-                  }, null, 8, _hoisted_4),
-                  createBaseVNode("span", _hoisted_5, toDisplayString(group.shortTitle || group.title), 1),
+                  }, null, 8, _hoisted_4$2),
+                  createBaseVNode("span", _hoisted_5$2, toDisplayString(group.shortTitle || group.title), 1),
                   _cache[0] || (_cache[0] = createBaseVNode("svg", {
                     class: "le-vue-business-bar__chevron",
                     "aria-hidden": "true",
@@ -9409,7 +10767,7 @@ var LeafletEditApp = (function(exports) {
                   }, [
                     createBaseVNode("polyline", { points: "6 9 12 15 18 9" })
                   ], -1))
-                ], 10, _hoisted_3),
+                ], 10, _hoisted_3$2),
                 openGroup.value === groupIndex ? (openBlock(), createElementBlock("div", {
                   key: 0,
                   class: "le-vue-business-bar__menu",
@@ -9433,13 +10791,13 @@ var LeafletEditApp = (function(exports) {
                         innerHTML: item.icon
                       }, null, 8, _hoisted_8),
                       createBaseVNode("span", _hoisted_9, toDisplayString(item.title), 1)
-                    ], 10, _hoisted_7);
+                    ], 10, _hoisted_7$1);
                   }), 128))
-                ], 8, _hoisted_6)) : createCommentVNode("", true)
+                ], 8, _hoisted_6$2)) : createCommentVNode("", true)
               ]);
             }), 128))
           ])
-        ], 8, _hoisted_1);
+        ], 8, _hoisted_1$3);
       };
     }
   };
@@ -9666,7 +11024,7 @@ var LeafletEditApp = (function(exports) {
           actions: Object.keys(model.commands).length,
           bundleVersion: version2
         });
-        vueApp = createApp(_sfc_main, {
+        vueApp = createApp(_sfc_main$3, {
           groups: model.groups,
           commands: model.commands,
           activeChecks: model.activeChecks,
@@ -9693,8 +11051,471 @@ var LeafletEditApp = (function(exports) {
     editState.businessBarEngine = "vue";
     return control;
   }
+  const _export_sfc = (sfc, props) => {
+    const target = sfc.__vccOpts || sfc;
+    for (const [key, val] of props) {
+      target[key] = val;
+    }
+    return target;
+  };
+  const _hoisted_1$2 = {
+    key: 0,
+    class: "leaflet-edit-modal"
+  };
+  const _hoisted_2$1 = { class: "modal-header" };
+  const _hoisted_3$1 = { class: "modal-title" };
+  const _hoisted_4$1 = ["aria-label"];
+  const _hoisted_5$1 = ["innerHTML"];
+  const _hoisted_6$1 = { class: "modal-footer" };
+  const _sfc_main$2 = {
+    __name: "Modal",
+    props: {
+      id: { type: String, default: "default" },
+      title: { type: String, required: true },
+      content: { type: String, default: "" },
+      confirmTitle: { type: String, default: "Valider" },
+      cancelTitle: { type: String, default: "Annuler" },
+      closeTitle: { type: String, default: "Fermer" },
+      hasConfirm: { type: Boolean, default: true },
+      hasCancel: { type: Boolean, default: true },
+      onConfirm: { type: Function, default: null },
+      onCancel: { type: Function, default: null }
+    },
+    emits: ["close", "confirm", "cancel"],
+    setup(__props, { emit: __emit }) {
+      const props = __props;
+      const emit2 = __emit;
+      const visible = /* @__PURE__ */ ref(false);
+      function open(id, title, content = "", onConfirm, onCancel) {
+        if (id !== void 0) props.id = id;
+        if (title !== void 0) props.title = title;
+        if (content !== void 0) props.content = content;
+        props.onConfirm = onConfirm || null;
+        props.onCancel = onCancel || null;
+        visible.value = true;
+      }
+      function close() {
+        visible.value = false;
+        emit2("close");
+      }
+      function doConfirm() {
+        emit2("confirm");
+        if (typeof props.onConfirm === "function") {
+          try {
+            props.onConfirm();
+          } catch (err) {
+            console.error("[leaflet_edit][modal] confirm callback:", err);
+          }
+        }
+        close();
+      }
+      function doCancel() {
+        emit2("cancel");
+        if (typeof props.onCancel === "function") {
+          try {
+            props.onCancel();
+          } catch (err) {
+            console.error("[leaflet_edit][modal] cancel callback:", err);
+          }
+        }
+        close();
+      }
+      onMounted(() => {
+        document.addEventListener("leaflet-edit-modal-open", handleOpenEvent);
+        document.addEventListener("leaflet-edit-modal-close", () => close());
+      });
+      onBeforeUnmount(() => {
+        document.removeEventListener("leaflet-edit-modal-open", handleOpenEvent);
+        document.removeEventListener("leaflet-edit-modal-close", () => close());
+      });
+      function handleOpenEvent(event) {
+        const detail = event.detail || {};
+        open(detail.id, detail.title, detail.content, detail.confirm, detail.cancel);
+      }
+      return (_ctx, _cache) => {
+        return openBlock(), createBlock(Transition, { name: "fade" }, {
+          default: withCtx(() => [
+            visible.value ? (openBlock(), createElementBlock("div", _hoisted_1$2, [
+              createBaseVNode("div", _hoisted_2$1, [
+                createBaseVNode("h3", _hoisted_3$1, toDisplayString(__props.title), 1),
+                createBaseVNode("button", {
+                  type: "button",
+                  class: "modal-closeBtn",
+                  onClick: close,
+                  "aria-label": __props.closeTitle
+                }, " × ", 8, _hoisted_4$1)
+              ]),
+              createBaseVNode("div", {
+                class: "modal-body",
+                innerHTML: __props.content
+              }, null, 8, _hoisted_5$1),
+              createBaseVNode("div", _hoisted_6$1, [
+                __props.hasCancel ? (openBlock(), createElementBlock("button", {
+                  key: 0,
+                  type: "button",
+                  class: "btn btn-cancel",
+                  onClick: doCancel
+                }, toDisplayString(__props.cancelTitle), 1)) : createCommentVNode("", true),
+                __props.hasConfirm ? (openBlock(), createElementBlock("button", {
+                  key: 1,
+                  type: "button",
+                  class: "btn btn-confirm",
+                  onClick: doConfirm
+                }, toDisplayString(__props.confirmTitle), 1)) : createCommentVNode("", true)
+              ])
+            ])) : createCommentVNode("", true)
+          ]),
+          _: 1
+        });
+      };
+    }
+  };
+  const Modal = /* @__PURE__ */ _export_sfc(_sfc_main$2, [["__scopeId", "data-v-f4dffaad"]]);
+  const _hoisted_1$1 = {
+    key: 0,
+    class: "leaflet-edit-style-editor"
+  };
+  const _hoisted_2 = {
+    key: 0,
+    class: "se-body"
+  };
+  const _hoisted_3 = { class: "se-row" };
+  const _hoisted_4 = { class: "se-row" };
+  const _hoisted_5 = { class: "se-row" };
+  const _hoisted_6 = {
+    key: 1,
+    class: "se-body"
+  };
+  const _hoisted_7 = { class: "se-footer" };
+  const _sfc_main$1 = {
+    __name: "StyleEditor",
+    props: {
+      layer: { type: Object, default: null },
+      confirmTitle: { type: String, default: "Valider" },
+      cancelTitle: { type: String, default: "Annuler" }
+    },
+    emits: ["save", "cancel", "close"],
+    setup(__props, { emit: __emit }) {
+      const props = __props;
+      const emit2 = __emit;
+      const visible = /* @__PURE__ */ ref(true);
+      const form = /* @__PURE__ */ ref({ color: "#3388ff", weight: 3, dashArray: "" });
+      watch(() => props.layer, (newLayer) => {
+        if (!newLayer) return;
+        const style = getTraceBaseStyle2(newLayer);
+        form.value.color = style.color ? toHexColor2(style.color) : "#3388ff";
+        form.value.weight = style.weight != null ? style.weight : 3;
+        form.value.dashArray = style.dashArray || "";
+      });
+      function getTraceBaseStyle2(layer) {
+        if (!layer || !layer.defaultOptions) return {};
+        return layer.defaultOptions.style || {};
+      }
+      function toHexColor2(color) {
+        if (!color) return "#3388ff";
+        if (color.charAt(0) === "#") return color;
+        const m = color.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+        if (m) {
+          const r = parseInt(m[1], 10).toString(16).padStart(2, "0");
+          const g = parseInt(m[2], 10).toString(16).padStart(2, "0");
+          const b = parseInt(m[3], 10).toString(16).padStart(2, "0");
+          return "#" + r + g + b;
+        }
+        return "#3388ff";
+      }
+      function onColorInput() {
+        if (!props.layer) return;
+        applyLayerStyle({ color: form.value.color });
+        emit2("change", { layer: props.layer, style: { ...form.value } });
+      }
+      function onWeightInput() {
+        if (!props.layer) return;
+        applyLayerStyle({ weight: form.value.weight });
+        emit2("change", { layer: props.layer, style: { ...form.value } });
+      }
+      function onDashChange() {
+        if (!props.layer) return;
+        const dash = form.value.dashArray || null;
+        applyLayerStyle({ dashArray: dash });
+        emit2("change", { layer: props.layer, style: { ...form.value } });
+      }
+      function applyLayerStyle(style) {
+        if (!props.layer) return;
+        try {
+          props.layer.setStyle(style);
+          props.layer.defaultOptions = props.layer.defaultOptions || {};
+          props.layer.defaultOptions.style = Object.assign({}, props.layer.defaultOptions.style || {}, style);
+          props.layer.orig_style = void 0;
+          try {
+            delete props.layer.orig_style;
+          } catch {
+          }
+        } catch (err) {
+        }
+      }
+      function confirm() {
+        if (!props.layer) {
+          cancel();
+          return;
+        }
+        emit2("save", { layer: props.layer, style: { ...form.value } });
+        visible.value = false;
+        emit2("close");
+      }
+      function cancel() {
+        emit2("cancel");
+        visible.value = false;
+        emit2("close");
+      }
+      onMounted(() => {
+        document.addEventListener("leaflet-edit-style-open", handleStyleOpen);
+        document.addEventListener("leaflet-edit-style-close", () => {
+          visible.value = false;
+        });
+      });
+      onBeforeUnmount(() => {
+        document.removeEventListener("leaflet-edit-style-open", handleStyleOpen);
+        document.removeEventListener("leaflet-edit-style-close", () => {
+          visible.value = false;
+        });
+      });
+      function handleStyleOpen(event) {
+        event.detail || {};
+        visible.value = true;
+      }
+      return (_ctx, _cache) => {
+        return openBlock(), createBlock(Transition, { name: "fade" }, {
+          default: withCtx(() => [
+            visible.value ? (openBlock(), createElementBlock("div", _hoisted_1$1, [
+              createBaseVNode("div", { class: "se-header" }, [
+                _cache[3] || (_cache[3] = createBaseVNode("h3", { class: "se-title" }, "Style interactif", -1)),
+                createBaseVNode("button", {
+                  type: "button",
+                  class: "se-close",
+                  onClick: cancel,
+                  "aria-label": "Fermer"
+                }, "×")
+              ]),
+              __props.layer ? (openBlock(), createElementBlock("div", _hoisted_2, [
+                createBaseVNode("div", _hoisted_3, [
+                  _cache[4] || (_cache[4] = createBaseVNode("label", { for: "se-color" }, [
+                    createBaseVNode("b", null, "Couleur")
+                  ], -1)),
+                  withDirectives(createBaseVNode("input", {
+                    id: "se-color",
+                    type: "color",
+                    "onUpdate:modelValue": _cache[0] || (_cache[0] = ($event) => form.value.color = $event),
+                    onInput: onColorInput,
+                    title: "Couleur de la trace"
+                  }, null, 544), [
+                    [vModelText, form.value.color]
+                  ])
+                ]),
+                createBaseVNode("div", _hoisted_4, [
+                  _cache[5] || (_cache[5] = createBaseVNode("label", { for: "se-weight" }, [
+                    createBaseVNode("b", null, "Largeur (px)")
+                  ], -1)),
+                  withDirectives(createBaseVNode("input", {
+                    id: "se-weight",
+                    type: "number",
+                    "onUpdate:modelValue": _cache[1] || (_cache[1] = ($event) => form.value.weight = $event),
+                    min: "1",
+                    max: "20",
+                    step: "1",
+                    onInput: onWeightInput,
+                    title: "Largeur du trait"
+                  }, null, 544), [
+                    [
+                      vModelText,
+                      form.value.weight,
+                      void 0,
+                      { number: true }
+                    ]
+                  ])
+                ]),
+                createBaseVNode("div", _hoisted_5, [
+                  _cache[7] || (_cache[7] = createBaseVNode("label", { for: "se-dash" }, [
+                    createBaseVNode("b", null, "Pointillés")
+                  ], -1)),
+                  withDirectives(createBaseVNode("select", {
+                    id: "se-dash",
+                    "onUpdate:modelValue": _cache[2] || (_cache[2] = ($event) => form.value.dashArray = $event),
+                    onChange: onDashChange,
+                    title: "Style des pointillés"
+                  }, [..._cache[6] || (_cache[6] = [
+                    createBaseVNode("option", { value: "" }, "Continu", -1),
+                    createBaseVNode("option", { value: "10 10" }, "Pointillés larges", -1),
+                    createBaseVNode("option", { value: "4 6" }, "Pointillés", -1),
+                    createBaseVNode("option", { value: "1 6" }, "Pointillés fins", -1),
+                    createBaseVNode("option", { value: "15,10,1,10" }, "Mixte", -1)
+                  ])], 544), [
+                    [vModelSelect, form.value.dashArray]
+                  ])
+                ])
+              ])) : createCommentVNode("", true),
+              !__props.layer ? (openBlock(), createElementBlock("div", _hoisted_6, [..._cache[8] || (_cache[8] = [
+                createBaseVNode("p", { style: { "color": "#666", "padding": "1rem" } }, "Aucune trace sélectionnée.", -1)
+              ])])) : createCommentVNode("", true),
+              createBaseVNode("div", _hoisted_7, [
+                createBaseVNode("button", {
+                  type: "button",
+                  class: "btn btn-cancel",
+                  onClick: cancel
+                }, toDisplayString(__props.cancelTitle), 1),
+                createBaseVNode("button", {
+                  type: "button",
+                  class: "btn btn-confirm",
+                  onClick: confirm
+                }, toDisplayString(__props.confirmTitle), 1)
+              ])
+            ])) : createCommentVNode("", true)
+          ]),
+          _: 1
+        });
+      };
+    }
+  };
+  const StyleEditor = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-cf3d3fff"]]);
+  const _hoisted_1 = { class: "leaflet-edit-map-modals" };
+  const _sfc_main = {
+    __name: "MapModals",
+    setup(__props) {
+      const modalVisible = /* @__PURE__ */ ref(false);
+      const modalId = /* @__PURE__ */ ref("default");
+      const modalTitle = /* @__PURE__ */ ref("");
+      const modalContent = /* @__PURE__ */ ref("");
+      const modalConfirmTitle = /* @__PURE__ */ ref("Valider");
+      const modalCancelTitle = /* @__PURE__ */ ref("Annuler");
+      let modalHasConfirm = true;
+      let modalHasCancel = true;
+      let modalOnConfirm = null;
+      let modalOnCancel = null;
+      const styleVisible = /* @__PURE__ */ ref(false);
+      const styleLayer = /* @__PURE__ */ ref(null);
+      const styleConfirmTitle = /* @__PURE__ */ ref("Valider");
+      const styleCancelTitle = /* @__PURE__ */ ref("Annuler");
+      function onModalOpen(event) {
+        const detail = event.detail || {};
+        modalId.value = detail.id !== void 0 ? detail.id : modalId.value;
+        modalTitle.value = detail.title !== void 0 ? detail.title : modalTitle.value;
+        modalContent.value = detail.content !== void 0 ? detail.content : modalContent.value;
+        modalConfirmTitle.value = detail.confirmTitle !== void 0 ? detail.confirmTitle : modalConfirmTitle.value;
+        modalCancelTitle.value = detail.cancelTitle !== void 0 ? detail.cancelTitle : modalCancelTitle.value;
+        modalHasConfirm = detail.hasConfirm !== void 0 ? detail.hasConfirm : true;
+        modalHasCancel = detail.hasCancel !== void 0 ? detail.hasCancel : true;
+        modalOnConfirm = detail.onConfirm || null;
+        modalOnCancel = detail.onCancel || null;
+        modalVisible.value = true;
+      }
+      function onStyleOpen(event) {
+        const detail = event.detail || {};
+        styleLayer.value = detail.layer || null;
+        styleVisible.value = true;
+      }
+      function handleModalConfirm() {
+        if (typeof modalOnConfirm === "function") {
+          try {
+            modalOnConfirm();
+          } catch (err) {
+            console.error("[leaflet_edit][MapModals] confirm callback error:", err);
+          }
+        }
+        modalVisible.value = false;
+        modalOnConfirm = null;
+      }
+      function handleModalCancel() {
+        if (typeof modalOnCancel === "function") {
+          try {
+            modalOnCancel();
+          } catch (err) {
+            console.error("[leaflet_edit][MapModals] cancel callback error:", err);
+          }
+        }
+        modalVisible.value = false;
+        modalOnCancel = null;
+      }
+      function handleModalClose() {
+        modalVisible.value = false;
+      }
+      function handleStyleSave(detail) {
+        if (!detail.layer) return;
+        try {
+          detail.layer.setStyle(detail.style);
+          detail.layer.defaultOptions = detail.layer.defaultOptions || {};
+          detail.layer.defaultOptions.style = Object.assign({}, detail.layer.defaultOptions.style || {}, detail.style);
+          detail.layer.orig_style = void 0;
+          try {
+            delete detail.layer.orig_style;
+          } catch {
+          }
+        } catch (err) {
+          console.error("[leaflet_edit][MapModals] save style error:", err);
+        }
+        styleVisible.value = false;
+      }
+      function handleStyleCancel() {
+        styleVisible.value = false;
+      }
+      onMounted(() => {
+        document.addEventListener("leaflet-edit-modal-open", onModalOpen);
+        document.addEventListener("leaflet-edit-modal-close", handleModalClose);
+        document.addEventListener("leaflet-edit-style-open", onStyleOpen);
+      });
+      onBeforeUnmount(() => {
+        document.removeEventListener("leaflet-edit-modal-open", onModalOpen);
+        document.removeEventListener("leaflet-edit-modal-close", handleModalClose);
+        document.removeEventListener("leaflet-edit-style-open", onStyleOpen);
+      });
+      return (_ctx, _cache) => {
+        return openBlock(), createElementBlock("div", _hoisted_1, [
+          modalVisible.value ? (openBlock(), createBlock(Modal, {
+            key: 0,
+            id: modalId.value,
+            title: modalTitle.value,
+            content: modalContent.value,
+            confirmTitle: modalConfirmTitle.value,
+            cancelTitle: modalCancelTitle.value,
+            hasConfirm: unref(modalHasConfirm),
+            hasCancel: unref(modalHasCancel),
+            onConfirm: handleModalConfirm,
+            onCancel: handleModalCancel,
+            onClose: handleModalClose
+          }, null, 8, ["id", "title", "content", "confirmTitle", "cancelTitle", "hasConfirm", "hasCancel"])) : createCommentVNode("", true),
+          styleVisible.value ? (openBlock(), createBlock(StyleEditor, {
+            key: 1,
+            layer: styleLayer.value,
+            confirmTitle: styleConfirmTitle.value,
+            cancelTitle: styleCancelTitle.value,
+            onSave: handleStyleSave,
+            onCancel: handleStyleCancel
+          }, null, 8, ["layer", "confirmTitle", "cancelTitle"])) : createCommentVNode("", true)
+        ]);
+      };
+    }
+  };
+  const MapModals = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-6a13fdb2"]]);
   const version = "0.2.0";
   const apps = /* @__PURE__ */ new Map();
+  let modalsApp = null;
+  function mountMapModals() {
+    if (modalsApp) {
+      return modalsApp;
+    }
+    try {
+      let container = document.getElementById("leaflet-edit-modals");
+      if (!container) {
+        container = document.createElement("div");
+        container.id = "leaflet-edit-modals";
+        document.body.appendChild(container);
+      }
+      modalsApp = createApp(MapModals);
+      modalsApp.mount(container);
+      return modalsApp;
+    } catch (err) {
+      console.error("[leaflet_edit][core] mountMapModals:", err);
+      return null;
+    }
+  }
   function initMap({ mapid, map, settings }) {
     if (!mapid || !map || !map.lMap) {
       console.error("[leaflet_edit][core] initMap: carte invalide", { mapid });
@@ -9720,6 +11541,10 @@ var LeafletEditApp = (function(exports) {
       console.warn("[leaflet_edit][core] mountBusinessBar: application absente", { mapid });
       return null;
     }
+    try {
+      mountMapModals();
+    } catch (err) {
+    }
     return mountBusinessBar$1({
       context: app.context,
       toolService: app.toolService,
@@ -9732,6 +11557,7 @@ var LeafletEditApp = (function(exports) {
   exports.getApp = getApp;
   exports.initMap = initMap;
   exports.mountBusinessBar = mountBusinessBar;
+  exports.mountMapModals = mountMapModals;
   exports.version = version;
   Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
   return exports;
