@@ -14,6 +14,19 @@
           <label for="import-desc"><b>Description</b></label>
           <textarea id="import-desc" v-model="form.description" rows="3" placeholder="Description (optionnel)"></textarea>
         </div>
+        <div class="import-row">
+          <label for="import-date"><b>Date du relevé</b></label>
+          <input id="import-date" type="date" v-model="form.date" placeholder="YYYY-MM-DD">
+        </div>
+        <div class="import-row">
+          <label for="import-status"><b>Type de relevé</b></label>
+          <select id="import-status" v-model="form.status">
+            <option value="">Non renseigné</option>
+            <option value="gps">Relevé GPS</option>
+            <option value="map">Relevé sur carte</option>
+            <option value="other">Autre</option>
+          </select>
+        </div>
         <div class="import-row" v-if="form.filename">
           <label><b>Fichier source</b></label>
           <span class="import-filename">{{ form.filename }}</span>
@@ -29,8 +42,8 @@
 
 <script setup>
 /**
- * Modal d'import : demande nom + description avant de créer la trace.
- * Émet "confirm" ({ name, description }) à la validation, "cancel"/"close" sinon.
+ * Modal d'import : demande nom + description + date + statut avant de créer la trace.
+ * Émet "confirm" ({ name, description, date, status }) à la validation, "cancel"/"close" sinon.
  */
 import { ref } from "vue";
 
@@ -39,6 +52,8 @@ const props = defineProps({
   filename: { type: String, default: "" },
   name: { type: String, default: "" },
   description: { type: String, default: "" },
+  date: { type: String, default: "" },
+  status: { type: String, default: "" },
   confirmTitle: { type: String, default: "Importer" },
   cancelTitle: { type: String, default: "Annuler" },
 });
@@ -48,6 +63,8 @@ const emit = defineEmits(["confirm", "cancel", "close"]);
 const form = ref({
   name: props.name || props.filename || "",
   description: props.description || "",
+  date: props.date || "",
+  status: props.status || "",
   filename: props.filename,
 });
 
@@ -64,7 +81,12 @@ function confirm() {
     alert("Veuillez saisir un nom pour la trace.");
     return;
   }
-  emit("confirm", { name: form.value.name.trim(), description: form.value.description.trim() });
+  emit("confirm", {
+    name: form.value.name.trim(),
+    description: form.value.description.trim(),
+    date: form.value.date || "",
+    status: form.value.status || ""
+  });
 }
 </script>
 
@@ -106,7 +128,7 @@ function confirm() {
 .import-body { padding: 1rem; }
 .import-row { display: flex; flex-direction: column; gap: 0.3rem; margin-bottom: 0.8rem; }
 .import-row label { font-weight: 500; }
-.import-row input, .import-row textarea { padding: 0.4rem; font-size: 0.95rem; }
+.import-row input, .import-row textarea, .import-row select { padding: 0.4rem; font-size: 0.95rem; }
 .import-filename { font-family: monospace; font-size: 0.85rem; color: #666; background: #f5f5f5; padding: 0.2rem 0.4rem; border-radius: 3px; }
 .import-footer {
   padding: 0.6rem 1rem;

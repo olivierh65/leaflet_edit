@@ -1865,6 +1865,7 @@ var LeafletEditApp = (function(exports) {
       }
       if (le.filename && le.revision_id === null) {
         const result = await new Promise((resolve) => {
+          const defaultStatus = /\.[g][p][x]$/i.test(le.filename || "") ? "gps" : "";
           document.dispatchEvent(new CustomEvent("leaflet-edit-save-modal-open", {
             detail: {
               title: "Sauvegarder la trace",
@@ -1873,7 +1874,9 @@ var LeafletEditApp = (function(exports) {
               filename: le.filename,
               name: le.description && le.description.trim() ? le.description.trim() : le.filename,
               description: layer.feature && layer.feature.properties && layer.feature.properties.description || "",
-              onConfirm: async function(name, description) {
+              date: "",
+              status: defaultStatus,
+              onConfirm: async function(name, description, date, status) {
                 if (layer.feature) {
                   layer.feature.properties = layer.feature.properties || {};
                   if (name) {
@@ -1882,6 +1885,12 @@ var LeafletEditApp = (function(exports) {
                   }
                   if (typeof description === "string") {
                     layer.feature.properties.description = description;
+                  }
+                  if (date) {
+                    layer.feature.properties.trace_date = date;
+                  }
+                  if (status) {
+                    layer.feature.properties.status = status;
                   }
                   try {
                     layer.unbindTooltip();
@@ -1925,10 +1934,19 @@ var LeafletEditApp = (function(exports) {
                 const label = name || "Trace";
                 fd2.append("label", String(label));
                 fd2.append("geojson", JSON.stringify(saveGeojson2));
+                if (description) {
+                  fd2.append("description", String(description));
+                }
+                if (date) {
+                  fd2.append("trace_date", String(date));
+                }
+                if (status) {
+                  fd2.append("status", String(status));
+                }
                 showBusy("Création", "Création de la trace en cours…");
                 try {
                   const createBase = adapters.http.endpoint("createTrace", "/leaflet-edit/trace").split("?")[0];
-                  const saveUrl = createBase + "?nid=" + nid;
+                  let saveUrl = createBase + "?nid=" + nid;
                   saveUrl = await adapters.http.ensureCsrfToken(saveUrl);
                   const response = await adapters.http.postForm(saveUrl, fd2);
                   hideBusy();
@@ -10683,12 +10701,14 @@ var LeafletEditApp = (function(exports) {
   const _hoisted_4 = { class: "import-body" };
   const _hoisted_5 = { class: "import-row" };
   const _hoisted_6 = { class: "import-row" };
-  const _hoisted_7 = {
+  const _hoisted_7 = { class: "import-row" };
+  const _hoisted_8 = { class: "import-row" };
+  const _hoisted_9 = {
     key: 0,
     class: "import-row"
   };
-  const _hoisted_8 = { class: "import-filename" };
-  const _hoisted_9 = { class: "import-footer" };
+  const _hoisted_10 = { class: "import-filename" };
+  const _hoisted_11 = { class: "import-footer" };
   const _sfc_main$1 = {
     __name: "ImportModal",
     props: {
@@ -10696,6 +10716,8 @@ var LeafletEditApp = (function(exports) {
       filename: { type: String, default: "" },
       name: { type: String, default: "" },
       description: { type: String, default: "" },
+      date: { type: String, default: "" },
+      status: { type: String, default: "" },
       confirmTitle: { type: String, default: "Importer" },
       cancelTitle: { type: String, default: "Annuler" }
     },
@@ -10706,6 +10728,8 @@ var LeafletEditApp = (function(exports) {
       const form = /* @__PURE__ */ ref({
         name: props.name || props.filename || "",
         description: props.description || "",
+        date: props.date || "",
+        status: props.status || "",
         filename: props.filename
       });
       function close() {
@@ -10719,7 +10743,12 @@ var LeafletEditApp = (function(exports) {
           alert("Veuillez saisir un nom pour la trace.");
           return;
         }
-        emit2("confirm", { name: form.value.name.trim(), description: form.value.description.trim() });
+        emit2("confirm", {
+          name: form.value.name.trim(),
+          description: form.value.description.trim(),
+          date: form.value.date || "",
+          status: form.value.status || ""
+        });
       }
       return (_ctx, _cache) => {
         return openBlock(), createElementBlock("div", {
@@ -10738,7 +10767,7 @@ var LeafletEditApp = (function(exports) {
             ]),
             createBaseVNode("div", _hoisted_4, [
               createBaseVNode("div", _hoisted_5, [
-                _cache[2] || (_cache[2] = createBaseVNode("label", { for: "import-name" }, [
+                _cache[4] || (_cache[4] = createBaseVNode("label", { for: "import-name" }, [
                   createBaseVNode("b", null, "Nom de la trace")
                 ], -1)),
                 withDirectives(createBaseVNode("input", {
@@ -10753,7 +10782,7 @@ var LeafletEditApp = (function(exports) {
                 ])
               ]),
               createBaseVNode("div", _hoisted_6, [
-                _cache[3] || (_cache[3] = createBaseVNode("label", { for: "import-desc" }, [
+                _cache[5] || (_cache[5] = createBaseVNode("label", { for: "import-desc" }, [
                   createBaseVNode("b", null, "Description")
                 ], -1)),
                 withDirectives(createBaseVNode("textarea", {
@@ -10765,14 +10794,43 @@ var LeafletEditApp = (function(exports) {
                   [vModelText, form.value.description]
                 ])
               ]),
-              form.value.filename ? (openBlock(), createElementBlock("div", _hoisted_7, [
-                _cache[4] || (_cache[4] = createBaseVNode("label", null, [
+              createBaseVNode("div", _hoisted_7, [
+                _cache[6] || (_cache[6] = createBaseVNode("label", { for: "import-date" }, [
+                  createBaseVNode("b", null, "Date du relevé")
+                ], -1)),
+                withDirectives(createBaseVNode("input", {
+                  id: "import-date",
+                  type: "date",
+                  "onUpdate:modelValue": _cache[2] || (_cache[2] = ($event) => form.value.date = $event),
+                  placeholder: "YYYY-MM-DD"
+                }, null, 512), [
+                  [vModelText, form.value.date]
+                ])
+              ]),
+              createBaseVNode("div", _hoisted_8, [
+                _cache[8] || (_cache[8] = createBaseVNode("label", { for: "import-status" }, [
+                  createBaseVNode("b", null, "Type de relevé")
+                ], -1)),
+                withDirectives(createBaseVNode("select", {
+                  id: "import-status",
+                  "onUpdate:modelValue": _cache[3] || (_cache[3] = ($event) => form.value.status = $event)
+                }, [..._cache[7] || (_cache[7] = [
+                  createBaseVNode("option", { value: "" }, "Non renseigné", -1),
+                  createBaseVNode("option", { value: "gps" }, "Relevé GPS", -1),
+                  createBaseVNode("option", { value: "map" }, "Relevé sur carte", -1),
+                  createBaseVNode("option", { value: "other" }, "Autre", -1)
+                ])], 512), [
+                  [vModelSelect, form.value.status]
+                ])
+              ]),
+              form.value.filename ? (openBlock(), createElementBlock("div", _hoisted_9, [
+                _cache[9] || (_cache[9] = createBaseVNode("label", null, [
                   createBaseVNode("b", null, "Fichier source")
                 ], -1)),
-                createBaseVNode("span", _hoisted_8, toDisplayString(form.value.filename), 1)
+                createBaseVNode("span", _hoisted_10, toDisplayString(form.value.filename), 1)
               ])) : createCommentVNode("", true)
             ]),
-            createBaseVNode("div", _hoisted_9, [
+            createBaseVNode("div", _hoisted_11, [
               createBaseVNode("button", {
                 type: "button",
                 class: "btn btn-cancel",
@@ -10789,7 +10847,7 @@ var LeafletEditApp = (function(exports) {
       };
     }
   };
-  const ImportModal = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-22cd905f"]]);
+  const ImportModal = /* @__PURE__ */ _export_sfc(_sfc_main$1, [["__scopeId", "data-v-e98950a0"]]);
   const _hoisted_1 = { class: "leaflet-edit-map-modals" };
   const _sfc_main = {
     __name: "MapModals",
@@ -10817,6 +10875,8 @@ var LeafletEditApp = (function(exports) {
       const importTitle = /* @__PURE__ */ ref("Importer un fichier");
       const importName = /* @__PURE__ */ ref("");
       const importFilename = /* @__PURE__ */ ref("");
+      const importDate = /* @__PURE__ */ ref("");
+      const importStatus = /* @__PURE__ */ ref("");
       const importConfirmTitle = /* @__PURE__ */ ref("Importer");
       const importCancelTitle = /* @__PURE__ */ ref("Annuler");
       let importConfirmHandler = null;
@@ -10918,15 +10978,17 @@ var LeafletEditApp = (function(exports) {
         importTitle.value = detail.title || "Importer un fichier";
         importName.value = detail.name || detail.filename || "";
         importFilename.value = detail.filename || "";
+        importDate.value = detail.date || "";
+        importStatus.value = detail.status || "";
         importConfirmTitle.value = detail.confirmTitle || "Importer";
         importCancelTitle.value = detail.cancelTitle || "Annuler";
         importConfirmHandler = detail.onConfirm || null;
         importCancelHandler = detail.onCancel || null;
       }
-      function handleImportConfirm({ name, description }) {
+      function handleImportConfirm({ name, description, date, status }) {
         if (typeof importConfirmHandler === "function") {
           try {
-            importConfirmHandler(name, description);
+            importConfirmHandler(name, description, date, status);
           } catch (err) {
             console.error("[leaflet_edit][MapModals] import confirm handler error:", err);
           }
@@ -11017,17 +11079,19 @@ var LeafletEditApp = (function(exports) {
             title: importTitle.value,
             name: importName.value,
             filename: importFilename.value,
+            date: importDate.value,
+            status: importStatus.value,
             confirmTitle: importConfirmTitle.value,
             cancelTitle: importCancelTitle.value,
             onConfirm: handleImportConfirm,
             onCancel: handleImportCancel,
             onClose: handleImportClose
-          }, null, 8, ["title", "name", "filename", "confirmTitle", "cancelTitle"])) : createCommentVNode("", true)
+          }, null, 8, ["title", "name", "filename", "date", "status", "confirmTitle", "cancelTitle"])) : createCommentVNode("", true)
         ]);
       };
     }
   };
-  const MapModals = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-0aea499f"]]);
+  const MapModals = /* @__PURE__ */ _export_sfc(_sfc_main, [["__scopeId", "data-v-d4e9cdfc"]]);
   const version = "0.2.0";
   const apps = /* @__PURE__ */ new Map();
   let modalsApp = null;

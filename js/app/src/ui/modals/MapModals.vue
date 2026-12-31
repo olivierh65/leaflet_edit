@@ -36,6 +36,8 @@
       :title="importTitle"
       :name="importName"
       :filename="importFilename"
+      :date="importDate"
+      :status="importStatus"
       :confirmTitle="importConfirmTitle"
       :cancelTitle="importCancelTitle"
       @confirm="handleImportConfirm"
@@ -82,6 +84,8 @@ const importVisible = ref(false);
 const importTitle = ref("Importer un fichier");
 const importName = ref("");
 const importFilename = ref("");
+const importDate = ref("");
+const importStatus = ref("");
 const importConfirmTitle = ref("Importer");
 const importCancelTitle = ref("Annuler");
 let importConfirmHandler = null;
@@ -196,16 +200,18 @@ function onImportOpen(event) {
   importTitle.value = detail.title || "Importer un fichier";
   importName.value = detail.name || detail.filename || "";
   importFilename.value = detail.filename || "";
+  importDate.value = detail.date || "";
+  importStatus.value = detail.status || "";
   importConfirmTitle.value = detail.confirmTitle || "Importer";
   importCancelTitle.value = detail.cancelTitle || "Annuler";
   importConfirmHandler = detail.onConfirm || null;
   importCancelHandler = detail.onCancel || null;
 }
 
-function handleImportConfirm({ name, description }) {
+function handleImportConfirm({ name, description, date, status }) {
   if (typeof importConfirmHandler === "function") {
     try {
-      importConfirmHandler(name, description);
+      importConfirmHandler(name, description, date, status);
     } catch (err) {
       console.error("[leaflet_edit][MapModals] import confirm handler error:", err);
     }

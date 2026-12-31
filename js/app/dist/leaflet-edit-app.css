@@ -186,7 +186,7 @@
 .popup-btn[data-v-2c715f59]:not(.disabled):hover { background: #f1f5f9;
 }
 
-.leaflet-edit-modal[data-v-22cd905f] {
+.leaflet-edit-modal[data-v-e98950a0] {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.5);
@@ -195,7 +195,7 @@
   justify-content: center;
   z-index: 100000;
 }
-.import-box[data-v-22cd905f] {
+.import-box[data-v-e98950a0] {
   background: #fff;
   border-radius: 6px;
   box-shadow: 0 2px 16px rgba(0, 0, 0, 0.3);
@@ -204,16 +204,16 @@
   max-height: 90vh;
   overflow: auto;
 }
-.import-header[data-v-22cd905f] {
+.import-header[data-v-e98950a0] {
   display: flex;
   justify-content: space-between;
   align-items: center;
   padding: 0.6rem 1rem;
   border-bottom: 1px solid #ddd;
 }
-.import-title[data-v-22cd905f] { margin: 0; font-size: 1.1rem;
+.import-title[data-v-e98950a0] { margin: 0; font-size: 1.1rem;
 }
-.import-close[data-v-22cd905f] {
+.import-close[data-v-e98950a0] {
   background: none;
   border: none;
   font-size: 1.5rem;
@@ -221,24 +221,24 @@
   padding: 0 0.4rem;
   cursor: pointer;
 }
-.import-body[data-v-22cd905f] { padding: 1rem;
+.import-body[data-v-e98950a0] { padding: 1rem;
 }
-.import-row[data-v-22cd905f] { display: flex; flex-direction: column; gap: 0.3rem; margin-bottom: 0.8rem;
+.import-row[data-v-e98950a0] { display: flex; flex-direction: column; gap: 0.3rem; margin-bottom: 0.8rem;
 }
-.import-row label[data-v-22cd905f] { font-weight: 500;
+.import-row label[data-v-e98950a0] { font-weight: 500;
 }
-.import-row input[data-v-22cd905f], .import-row textarea[data-v-22cd905f] { padding: 0.4rem; font-size: 0.95rem;
+.import-row input[data-v-e98950a0], .import-row textarea[data-v-e98950a0], .import-row select[data-v-e98950a0] { padding: 0.4rem; font-size: 0.95rem;
 }
-.import-filename[data-v-22cd905f] { font-family: monospace; font-size: 0.85rem; color: #666; background: #f5f5f5; padding: 0.2rem 0.4rem; border-radius: 3px;
+.import-filename[data-v-e98950a0] { font-family: monospace; font-size: 0.85rem; color: #666; background: #f5f5f5; padding: 0.2rem 0.4rem; border-radius: 3px;
 }
-.import-footer[data-v-22cd905f] {
+.import-footer[data-v-e98950a0] {
   padding: 0.6rem 1rem;
   display: flex;
   justify-content: flex-end;
   gap: 0.5rem;
   border-top: 1px solid #eee;
 }
-.btn[data-v-22cd905f] {
+.btn[data-v-e98950a0] {
   padding: 0.4rem 0.9rem;
   font-size: 0.9rem;
   cursor: pointer;
@@ -246,12 +246,12 @@
   border: 1px solid #ccc;
   background: #fff;
 }
-.btn-confirm[data-v-22cd905f] { background: #28a745; color: #fff; border-color: #28a745;
+.btn-confirm[data-v-e98950a0] { background: #28a745; color: #fff; border-color: #28a745;
 }
-.btn-cancel[data-v-22cd905f] { background: #f8f9fa; color: #212529;
+.btn-cancel[data-v-e98950a0] { background: #f8f9fa; color: #212529;
 }
 
-.leaflet-edit-map-modals[data-v-0aea499f] { position: fixed; inset: 0; z-index: 99999; pointer-events: none;
+.leaflet-edit-map-modals[data-v-d4e9cdfc] { position: fixed; inset: 0; z-index: 99999; pointer-events: none;
 }
-.leaflet-edit-map-modals[data-v-0aea499f] > * { pointer-events: auto;
+.leaflet-edit-map-modals[data-v-d4e9cdfc] > * { pointer-events: auto;
 }

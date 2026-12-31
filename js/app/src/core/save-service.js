@@ -71,6 +71,8 @@ export function createSaveService({ context, adapters, events }) {
     // description avant de créer la trace.
     if (le.filename && le.revision_id === null) {
       const result = await new Promise((resolve) => {
+        // Default status to "gps" for GPX files, empty otherwise
+        const defaultStatus = /\.[g][p][x]$/i.test(le.filename || "") ? "gps" : "";
         document.dispatchEvent(new CustomEvent("leaflet-edit-save-modal-open", {
           detail: {
             title: "Sauvegarder la trace",
@@ -79,7 +81,9 @@ export function createSaveService({ context, adapters, events }) {
             filename: le.filename,
             name: (le.description && le.description.trim()) ? le.description.trim() : le.filename,
             description: (layer.feature && layer.feature.properties && layer.feature.properties.description) || "",
-            onConfirm: async function(name, description) {
+            date: "",
+            status: defaultStatus,
+            onConfirm: async function(name, description, date, status) {
               // Mise à jour du layer avec le nouveau nom et description
               if (layer.feature) {
                 layer.feature.properties = layer.feature.properties || {};
@@ -89,6 +93,13 @@ export function createSaveService({ context, adapters, events }) {
                 }
                 if (typeof description === "string") {
                   layer.feature.properties.description = description;
+                }
+                // Also store date/status in properties for attrs persistence
+                if (date) {
+                  layer.feature.properties.trace_date = date;
+                }
+                if (status) {
+                  layer.feature.properties.status = status;
                 }
                 try {
                   layer.unbindTooltip();
@@ -133,11 +144,20 @@ export function createSaveService({ context, adapters, events }) {
               const label = name || "Trace";
               fd.append("label", String(label));
               fd.append("geojson", JSON.stringify(saveGeojson));
+              if (description) {
+                fd.append("description", String(description));
+              }
+              if (date) {
+                fd.append("trace_date", String(date));
+              }
+              if (status) {
+                fd.append("status", String(status));
+              }
 
               showBusy("Création", "Création de la trace en cours…");
               try {
                 const createBase = adapters.http.endpoint("createTrace", "/leaflet-edit/trace").split("?")[0];
-                const saveUrl = createBase + "?nid=" + nid;
+                let saveUrl = createBase + "?nid=" + nid;
                 saveUrl = await adapters.http.ensureCsrfToken(saveUrl);
                 const response = await adapters.http.postForm(saveUrl, fd);
                 hideBusy();
