@@ -139,8 +139,8 @@ export function createSaveService({ context, adapters, events }) {
                 return;
               }
               const fd = new FormData();
-              const nid = (context.mapid || 0);
-              fd.append("nid", String(nid));
+              const nid = (context.settings && context.settings.nid) ? String(context.settings.nid) : "0";
+              fd.append("nid", nid);
               const label = name || "Trace";
               fd.append("label", String(label));
               fd.append("geojson", JSON.stringify(saveGeojson));

@@ -1929,8 +1929,8 @@ var LeafletEditApp = (function(exports) {
                   return;
                 }
                 const fd2 = new FormData();
-                const nid = context.mapid || 0;
-                fd2.append("nid", String(nid));
+                const nid = context.settings && context.settings.nid ? String(context.settings.nid) : "0";
+                fd2.append("nid", nid);
                 const label = name || "Trace";
                 fd2.append("label", String(label));
                 fd2.append("geojson", JSON.stringify(saveGeojson2));
