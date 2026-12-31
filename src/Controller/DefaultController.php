@@ -17,9 +17,9 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Handles GPX export for the Leaflet map editor.
  *
- * Note: per-trace save is handled by geofile_field
- * (TraceController::saveTrace / createTrace). This controller only keeps
- * GPX export endpoints.
+ * Note: per-trace endpoints are handled by TraceController (delegating
+ * to geofile_field's TraceManager). This controller only keeps GPX export
+ * endpoints.
  */
 class DefaultController extends ControllerBase {
 
