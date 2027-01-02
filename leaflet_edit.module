@@ -229,8 +229,8 @@ function leaflet_edit_form_node_form_alter(array &$form, FormStateInterface $for
       '#description' => t('FeatureCollection (.geojson) ou GeoPackage vecteur (.gpkg), 50 Mo maximum.'),
       '#upload_location' => 'public://geofile/',
       '#upload_validators' => [
-        'file_validate_extensions' => ['geojson gpkg'],
-        'file_validate_size' => [50 * 1024 * 1024],
+        'FileExtension' => ['extensions' => 'geojson gpkg'],
+        'FileSizeLimit' => ['fileLimit' => 50 * 1024 * 1024],
       ],
       '#accept' => '.geojson,.gpkg',
     ];
